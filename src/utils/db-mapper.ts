@@ -13,6 +13,7 @@ export function mapExpenseFromDb(dbExpense: any): Expense {
     description: dbExpense.description,
     split: dbExpense.split,
     timestamp: dbExpense.timestamp,
+    category: dbExpense.category || undefined,
   };
 }
 

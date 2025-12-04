@@ -12,6 +12,10 @@ import {
   Modal,
   Dimensions,
 } from "react-native";
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 import { useNavigation, useFocusEffect } from "@react-navigation/native";
 import { StackNavigationProp } from "@react-navigation/stack";
@@ -32,6 +36,7 @@ import {
   Edit2,
   Trash2,
   Check,
+  UserPlus,
 } from "lucide-react-native";
 
 type NavigationProp = StackNavigationProp<any>;
@@ -416,12 +421,20 @@ export default function HomeScreen() {
               {currentUser?.user_metadata?.name || t("user")}
             </Text>
           </View>
-          <TouchableOpacity
-            style={styles.addButton}
-            onPress={() => navigation.navigate("CreateGroup")}
-          >
-            <Plus size={28} color="#fff" />
-          </TouchableOpacity>
+          <View style={styles.headerActions}>
+            <TouchableOpacity
+              style={styles.friendButton}
+              onPress={() => navigation.navigate("AddFriend")}
+            >
+              <UserPlus size={24} color="#4CAF50" />
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.addButton}
+              onPress={() => navigation.navigate("CreateGroup")}
+            >
+              <Plus size={28} color="#fff" />
+            </TouchableOpacity>
+          </View>
         </View>
 
         {/* Search Bar */}
@@ -635,6 +648,21 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
     marginBottom: 15,
+  },
+  headerActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  friendButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "#f0fdf4",
+    justifyContent: "center",
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: "#bbf7d0",
   },
   greeting: {
     fontSize: 14,

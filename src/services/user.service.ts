@@ -79,6 +79,37 @@ export const userService = {
     return matchingUser ? mapUserFromDb(matchingUser) : null;
   },
 
+  async searchUsers(query: string): Promise<User[]> {
+    const trimmed = query.trim();
+    if (!trimmed) return [];
+
+    const sanitized = trimmed.replace(/[%_]/g, "\\$&");
+    const digits = trimmed.replace(/[^0-9]/g, "");
+    const normalizedDigits = digits
+      ? digits.startsWith("251")
+        ? digits
+        : digits.startsWith("0")
+        ? `251${digits.substring(1)}`
+        : `251${digits}`
+      : "";
+
+    const orFilters = [
+      `name.ilike.%${sanitized}%`,
+      normalizedDigits
+        ? `phone.ilike.%${normalizedDigits}%`
+        : `phone.ilike.%${sanitized}%`,
+    ].join(",");
+
+    const { data, error } = await supabase
+      .from("users")
+      .select("*")
+      .or(orFilters)
+      .limit(20);
+
+    if (error) throw error;
+    return (data || []).map(mapUserFromDb);
+  },
+
   async getUserByEmail(email: string): Promise<User | null> {
     const { data, error } = await supabase
       .from("users")
@@ -91,9 +122,15 @@ export const userService = {
   },
 
   async updateUser(userId: string, updates: Partial<User>) {
+    const payload: Record<string, any> = { ...updates };
+    if (typeof updates.profileImage !== "undefined") {
+      payload.profile_image = updates.profileImage;
+      delete payload.profileImage;
+    }
+
     const { data, error } = await supabase
       .from("users")
-      .update(updates)
+      .update(payload)
       .eq("id", userId)
       .select()
       .single();

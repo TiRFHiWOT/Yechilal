@@ -22,6 +22,7 @@ import { useCallback } from "react";
 import { groupService } from "../services/group.service";
 import { expenseService } from "../services/expense.service";
 import { userService } from "../services/user.service";
+import { friendService } from "../services/friend.service";
 import { authService } from "../services/auth.service";
 import { Group, User, Expense } from "../types";
 import { supabase } from "../config/supabase";
@@ -51,11 +52,40 @@ export default function GroupDetailScreen() {
   const [currentUserId, setCurrentUserId] = useState<string>("");
   const [isLoading, setIsLoading] = useState(true);
   const [addMemberModalVisible, setAddMemberModalVisible] = useState(false);
-  const [searchPhone, setSearchPhone] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<User[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [recentExpenses, setRecentExpenses] = useState<Expense[]>([]);
   const [groupMembers, setGroupMembers] = useState<User[]>([]);
+  const [friendSuggestions, setFriendSuggestions] = useState<User[]>([]);
+
+  const refreshFriendSuggestions = async (
+    userId: string,
+    memberIds: string[]
+  ) => {
+    try {
+      const friendIds = await friendService.getFriendIds(userId);
+      if (friendIds.length === 0) {
+        setFriendSuggestions([]);
+        return;
+      }
+      const availableIds = friendIds.filter((id) => !memberIds.includes(id));
+      if (availableIds.length === 0) {
+        setFriendSuggestions([]);
+        return;
+      }
+      const friendPromises = availableIds.map((id) =>
+        userService.getUserById(id)
+      );
+      const friendResults = await Promise.all(friendPromises);
+      setFriendSuggestions(
+        friendResults.filter((user): user is User => user !== null)
+      );
+    } catch (error) {
+      console.warn("Failed to load friend suggestions", error);
+      setFriendSuggestions([]);
+    }
+  };
 
   useEffect(() => {
     loadGroupDetails();
@@ -85,6 +115,12 @@ export default function GroupDetailScreen() {
       const user = await authService.getCurrentUser();
       if (user) {
         setCurrentUserId(user.id);
+
+        if (groupData) {
+          await refreshFriendSuggestions(user.id, groupData.members);
+        } else {
+          setFriendSuggestions([]);
+        }
 
         if (expenses.length > 0) {
           const calculatedBalances = expenseService.calculateBalances(
@@ -132,28 +168,25 @@ export default function GroupDetailScreen() {
   };
 
   const handleSearchUser = async () => {
-    if (!searchPhone.trim()) {
-      Alert.alert(t("error"), "Please enter a phone number");
+    if (!searchQuery.trim()) {
+      Alert.alert(t("error"), t("searchByNameOrPhone"));
       return;
     }
 
     try {
       setIsSearching(true);
-      const user = await userService.getUserByPhone(searchPhone.trim());
-      if (user) {
-        // Check if user is already a member
-        if (group?.members.includes(user.id)) {
-          Alert.alert(t("info"), "This user is already a member of the group");
-          setSearchResults([]);
-        } else {
-          setSearchResults([user]);
-        }
-      } else {
-        Alert.alert(t("error"), "No user found with this phone number");
-        setSearchResults([]);
+      const results = await userService.searchUsers(searchQuery.trim());
+      const filtered = results.filter((user) => {
+        if (user.id === currentUserId) return false;
+        if (group?.members.includes(user.id)) return false;
+        return true;
+      });
+      if (filtered.length === 0) {
+        Alert.alert(t("info"), t("noSearchResults"));
       }
+      setSearchResults(filtered);
     } catch (error) {
-      Alert.alert(t("error"), "Failed to search user");
+      Alert.alert(t("error"), t("searchFailed"));
       setSearchResults([]);
     } finally {
       setIsSearching(false);
@@ -170,9 +203,13 @@ export default function GroupDetailScreen() {
         members: updatedMembers,
       });
 
+      if (currentUserId) {
+        await friendService.addFriend(currentUserId, user.id);
+      }
+
       Alert.alert(t("success"), `${user.name} added to the group!`);
       setAddMemberModalVisible(false);
-      setSearchPhone("");
+      setSearchQuery("");
       setSearchResults([]);
       await loadGroupDetails();
     } catch (error: any) {
@@ -259,7 +296,11 @@ export default function GroupDetailScreen() {
           </View>
           <TouchableOpacity
             style={styles.addMemberButton}
-            onPress={() => setAddMemberModalVisible(true)}
+            onPress={() => {
+              setSearchQuery("");
+              setSearchResults([]);
+              setAddMemberModalVisible(true);
+            }}
           >
             <UserPlus size={16} color="#fff" style={{ marginRight: 4 }} />
             <Text style={styles.addMemberButtonText}>{t("addMember")}</Text>
@@ -357,7 +398,12 @@ export default function GroupDetailScreen() {
               <Text style={styles.sectionTitle}>{t("recentExpenses")}</Text>
             </View>
             <TouchableOpacity
-              onPress={() => navigation.navigate("ExpenseHistory", { groupId })}
+              onPress={() =>
+                (navigation as any).navigate("Main", {
+                  screen: "ActivityTab",
+                  params: { groupId },
+                })
+              }
             >
               <Text style={styles.viewAllText}>{t("viewAll")}</Text>
             </TouchableOpacity>
@@ -383,7 +429,12 @@ export default function GroupDetailScreen() {
 
         <TouchableOpacity
           style={styles.secondaryButton}
-          onPress={() => navigation.navigate("ExpenseHistory", { groupId })}
+          onPress={() =>
+            (navigation as any).navigate("Main", {
+              screen: "ActivityTab",
+              params: { groupId },
+            })
+          }
         >
           <List size={24} color="#4CAF50" style={{ marginRight: 8 }} />
           <Text style={styles.secondaryButtonText}>{t("viewAllExpenses")}</Text>
@@ -402,7 +453,7 @@ export default function GroupDetailScreen() {
           activeOpacity={1}
           onPress={() => {
             setAddMemberModalVisible(false);
-            setSearchPhone("");
+            setSearchQuery("");
             setSearchResults([]);
           }}
         >
@@ -414,16 +465,16 @@ export default function GroupDetailScreen() {
             <View style={styles.modalContent}>
               <Text style={styles.modalTitle}>{t("addMember")}</Text>
               <Text style={styles.modalSubtitle}>
-                {t("searchByPhoneNumber")}
+                {t("searchByNameOrPhone")}
               </Text>
 
               <View style={styles.searchContainer}>
                 <TextInput
                   style={styles.searchInput}
-                  placeholder={t("enterPhone")}
-                  value={searchPhone}
-                  onChangeText={setSearchPhone}
-                  keyboardType="phone-pad"
+                  placeholder={t("searchByNameOrPhone")}
+                  value={searchQuery}
+                  onChangeText={setSearchQuery}
+                  autoCapitalize="none"
                 />
                 <TouchableOpacity
                   style={styles.searchButton}
@@ -437,6 +488,42 @@ export default function GroupDetailScreen() {
                   )}
                 </TouchableOpacity>
               </View>
+
+              {friendSuggestions.length > 0 && (
+                <View style={styles.friendSuggestionContainer}>
+                  <Text style={styles.friendSuggestionTitle}>
+                    {t("quickAddFromFriends")}
+                  </Text>
+                  <View style={styles.friendSuggestionList}>
+                    {friendSuggestions.map((friend) => (
+                      <TouchableOpacity
+                        key={friend.id}
+                        style={styles.friendSuggestionItem}
+                        onPress={() => handleAddMember(friend)}
+                      >
+                        <View style={styles.friendSuggestionAvatar}>
+                          <Text style={styles.friendSuggestionAvatarText}>
+                            {friend.name.charAt(0).toUpperCase()}
+                          </Text>
+                        </View>
+                        <View style={styles.friendSuggestionInfo}>
+                          <Text style={styles.friendSuggestionName}>
+                            {friend.name}
+                          </Text>
+                          {friend.phone ? (
+                            <Text style={styles.friendSuggestionPhone}>
+                              {friend.phone}
+                            </Text>
+                          ) : null}
+                        </View>
+                        <View style={styles.friendSuggestionAction}>
+                          <Plus size={16} color="#4CAF50" />
+                        </View>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </View>
+              )}
 
               {searchResults.length > 0 && (
                 <View style={styles.searchResults}>
@@ -473,7 +560,7 @@ export default function GroupDetailScreen() {
                 style={styles.closeButton}
                 onPress={() => {
                   setAddMemberModalVisible(false);
-                  setSearchPhone("");
+                  setSearchQuery("");
                   setSearchResults([]);
                 }}
               >
@@ -812,6 +899,66 @@ const styles = StyleSheet.create({
   },
   searchResults: {
     marginBottom: 20,
+  },
+  friendSuggestionContainer: {
+    marginBottom: 20,
+  },
+  friendSuggestionTitle: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: "#555",
+    marginBottom: 10,
+  },
+  friendSuggestionList: {
+    gap: 10,
+  },
+  friendSuggestionItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#f8f9fa",
+    borderRadius: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderColor: "#e0e0e0",
+    marginBottom: 8,
+  },
+  friendSuggestionAvatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: "#e8f5e9",
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 10,
+  },
+  friendSuggestionAvatarText: {
+    fontSize: 16,
+    fontWeight: "700",
+    color: "#4CAF50",
+  },
+  friendSuggestionInfo: {
+    flex: 1,
+  },
+  friendSuggestionName: {
+    fontSize: 15,
+    fontWeight: "600",
+    color: "#333",
+  },
+  friendSuggestionPhone: {
+    fontSize: 12,
+    color: "#666",
+    marginTop: 2,
+  },
+  friendSuggestionAction: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "#bbf7d0",
+    backgroundColor: "#f0fdf4",
+    justifyContent: "center",
+    alignItems: "center",
   },
   searchResultItem: {
     flexDirection: "row",

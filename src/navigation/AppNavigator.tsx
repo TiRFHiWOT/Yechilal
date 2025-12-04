@@ -13,14 +13,16 @@ import SetupScreen from "../screens/SetupScreen";
 import WelcomeScreen from "../screens/WelcomeScreen";
 import HomeScreen from "../screens/HomeScreen";
 import AddExpenseScreen from "../screens/AddExpenseScreen";
-import ExpenseHistoryScreen from "../screens/ExpenseHistoryScreen";
 import GroupDetailScreen from "../screens/GroupDetailScreen";
 import CreateGroupScreen from "../screens/CreateGroupScreen";
 import EditGroupScreen from "../screens/EditGroupScreen";
+import AddFriendScreen from "../screens/AddFriendScreen";
 import ProfileScreen from "../screens/ProfileScreen";
 import ActivityHistoryScreen from "../screens/ActivityHistoryScreen";
+import SpendingDashboardScreen from "../screens/SpendingDashboardScreen";
+import BudgetSettingsScreen from "../screens/BudgetSettingsScreen";
 import { ActivityIndicator, View } from "react-native";
-import { Home, User, Bell } from "lucide-react-native";
+import { Home, User, Bell, Wallet } from "lucide-react-native";
 
 const WELCOME_SEEN_KEY = "@yechilal_welcome_seen";
 
@@ -56,6 +58,14 @@ function MainTabs() {
         options={{
           tabBarLabel: "Activity",
           tabBarIcon: ({ color, size }) => <Bell size={size} color={color} />,
+        }}
+      />
+      <Tab.Screen
+        name="SpendingTab"
+        component={SpendingDashboardScreen}
+        options={{
+          tabBarLabel: "Spending",
+          tabBarIcon: ({ color, size }) => <Wallet size={size} color={color} />,
         }}
       />
       <Tab.Screen
@@ -153,12 +163,18 @@ export default function AppNavigator() {
           />
           <Stack.Screen name="GroupDetail" component={GroupDetailScreen} />
           <Stack.Screen name="AddExpense" component={AddExpenseScreen} />
-          <Stack.Screen
-            name="ExpenseHistory"
-            component={ExpenseHistoryScreen}
-          />
           <Stack.Screen name="CreateGroup" component={CreateGroupScreen} />
           <Stack.Screen name="EditGroup" component={EditGroupScreen} />
+          <Stack.Screen
+            name="AddFriend"
+            component={AddFriendScreen}
+            options={{ headerShown: false }}
+          />
+          <Stack.Screen
+            name="BudgetSettings"
+            component={BudgetSettingsScreen}
+            options={{ title: "Budget Settings", headerShown: true }}
+          />
         </Stack.Navigator>
       ) : (
         <Stack.Navigator>

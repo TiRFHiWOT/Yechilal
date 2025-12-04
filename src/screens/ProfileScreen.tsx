@@ -19,8 +19,16 @@ import { changeLanguage } from "../utils/i18n";
 import { supabase } from "../config/supabase";
 import { useCallback } from "react";
 import * as ImagePicker from "expo-image-picker";
-import { Camera, X } from "lucide-react-native";
-import * as FileSystem from "expo-file-system";
+import {
+  Camera,
+  Globe2,
+  Phone,
+  Calendar,
+  LogOut,
+  Pencil,
+  X,
+} from "lucide-react-native";
+import { readAsStringAsync } from "expo-file-system/legacy";
 import { decode } from "base64-arraybuffer";
 
 export default function ProfileScreen() {
@@ -204,7 +212,7 @@ export default function ProfileScreen() {
       const filePath = `avatars/${fileName}`;
 
       // Read file as base64 and convert to ArrayBuffer for upload
-      const fileBase64 = await FileSystem.readAsStringAsync(uri, {
+      const fileBase64 = await readAsStringAsync(uri, {
         encoding: "base64",
       });
       const fileArrayBuffer = decode(fileBase64);
@@ -280,7 +288,8 @@ export default function ProfileScreen() {
         <Text style={styles.userName}>{user?.name || "User"}</Text>
         <Text style={styles.userPhone}>{user?.phone || ""}</Text>
         <TouchableOpacity style={styles.editButton} onPress={handleEditProfile}>
-          <Text style={styles.editButtonText}>✏️ {t("editProfile")}</Text>
+          <Pencil size={16} color="#4CAF50" style={{ marginRight: 6 }} />
+          <Text style={styles.editButtonText}>{t("editProfile")}</Text>
         </TouchableOpacity>
       </View>
 
@@ -290,7 +299,9 @@ export default function ProfileScreen() {
 
         <TouchableOpacity style={styles.settingItem} onPress={toggleLanguage}>
           <View style={styles.settingLeft}>
-            <Text style={styles.settingIcon}>🌐</Text>
+            <View style={styles.iconWrapper}>
+              <Globe2 size={18} color="#4CAF50" />
+            </View>
             <Text style={styles.settingLabel}>{t("language")}</Text>
           </View>
           <Text style={styles.settingValue}>
@@ -305,7 +316,9 @@ export default function ProfileScreen() {
 
         <View style={styles.settingItem}>
           <View style={styles.settingLeft}>
-            <Text style={styles.settingIcon}>📱</Text>
+            <View style={styles.iconWrapper}>
+              <Phone size={18} color="#4CAF50" />
+            </View>
             <Text style={styles.settingLabel}>{t("phoneNumber")}</Text>
           </View>
           <Text style={styles.settingValue}>{user?.phone || "N/A"}</Text>
@@ -313,7 +326,9 @@ export default function ProfileScreen() {
 
         <View style={styles.settingItem}>
           <View style={styles.settingLeft}>
-            <Text style={styles.settingIcon}>📅</Text>
+            <View style={styles.iconWrapper}>
+              <Calendar size={18} color="#4CAF50" />
+            </View>
             <Text style={styles.settingLabel}>{t("memberSince")}</Text>
           </View>
           <Text style={styles.settingValue}>
@@ -327,7 +342,8 @@ export default function ProfileScreen() {
       {/* Logout Button */}
       <View style={styles.section}>
         <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
-          <Text style={styles.logoutButtonText}>🚪 {t("logout")}</Text>
+          <LogOut size={18} color="#fff" style={{ marginRight: 10 }} />
+          <Text style={styles.logoutButtonText}>{t("logout")}</Text>
         </TouchableOpacity>
       </View>
 
@@ -483,10 +499,14 @@ const styles = StyleSheet.create({
     marginBottom: 15,
   },
   editButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
     backgroundColor: "#fff",
     paddingHorizontal: 20,
     paddingVertical: 10,
     borderRadius: 20,
+    gap: 8,
   },
   editButtonText: {
     color: "#4CAF50",
@@ -518,10 +538,15 @@ const styles = StyleSheet.create({
   settingLeft: {
     flexDirection: "row",
     alignItems: "center",
+    gap: 12,
   },
-  settingIcon: {
-    fontSize: 20,
-    marginRight: 12,
+  iconWrapper: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: "#E8F5E9",
+    alignItems: "center",
+    justifyContent: "center",
   },
   settingLabel: {
     fontSize: 16,
@@ -537,6 +562,9 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     padding: 15,
     alignItems: "center",
+    flexDirection: "row",
+    justifyContent: "center",
+    gap: 8,
   },
   logoutButtonText: {
     color: "#fff",
