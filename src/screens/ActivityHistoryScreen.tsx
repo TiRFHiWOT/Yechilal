@@ -396,8 +396,8 @@ export default function ActivityHistoryScreen() {
     );
   };
 
-  const renderHeader = () => (
-    <View style={styles.headerContainer}>
+  const renderStickyHeader = () => (
+    <View style={styles.stickyHeaderContainer}>
       <View style={styles.headerRow}>
         <View>
           <Text style={styles.headerTitle}>{t("expenseHistory")}</Text>
@@ -459,43 +459,49 @@ export default function ActivityHistoryScreen() {
           ))}
         </ScrollView>
       )}
+    </View>
+  );
 
-      <View style={styles.summaryCard}>
-        <View style={styles.summaryStats}>
-          <View style={styles.summaryStatItem}>
-            <View style={[styles.summaryIcon, { backgroundColor: "#E8F5E9" }]}>
-              <TrendingUp size={18} color="#4CAF50" />
-            </View>
-            <View>
-              <Text style={styles.summaryLabel}>{t("totalSpent")}</Text>
-              <Text style={styles.summaryValue}>
-                {summary.totalAmount.toFixed(2)} ETB
-              </Text>
-            </View>
+  const renderSummaryCard = () => (
+    <View style={styles.summaryCard}>
+      <View style={styles.summaryStats}>
+        <View style={styles.summaryStatItem}>
+          <View style={[styles.summaryIcon, { backgroundColor: "#E8F5E9" }]}>
+            <TrendingUp size={18} color="#4CAF50" />
           </View>
-          <View style={styles.summaryStatItem}>
-            <View style={[styles.summaryIcon, { backgroundColor: "#E3F2FD" }]}>
-              <Calendar size={18} color="#1E88E5" />
-            </View>
-            <View>
-              <Text style={styles.summaryLabel}>{t("totalEntries")}</Text>
-              <Text style={styles.summaryValue}>{summary.totalExpenses}</Text>
-            </View>
+          <View>
+            <Text style={styles.summaryLabel}>{t("totalSpent")}</Text>
+            <Text style={styles.summaryValue}>
+              {summary.totalAmount.toFixed(2)} ETB
+            </Text>
           </View>
-          <View style={styles.summaryStatItem}>
-            <View style={[styles.summaryIcon, { backgroundColor: "#FFEBEE" }]}>
-              <CheckCircle2 size={18} color="#C62828" />
-            </View>
-            <View>
-              <Text style={styles.summaryLabel}>{t("outstandingAmount")}</Text>
-              <Text style={styles.summaryValue}>
-                {summary.outstanding.toFixed(2)} ETB
-              </Text>
-            </View>
+        </View>
+        <View style={styles.summaryStatItem}>
+          <View style={[styles.summaryIcon, { backgroundColor: "#E3F2FD" }]}>
+            <Calendar size={18} color="#1E88E5" />
+          </View>
+          <View>
+            <Text style={styles.summaryLabel}>{t("totalEntries")}</Text>
+            <Text style={styles.summaryValue}>{summary.totalExpenses}</Text>
+          </View>
+        </View>
+        <View style={styles.summaryStatItem}>
+          <View style={[styles.summaryIcon, { backgroundColor: "#FFEBEE" }]}>
+            <CheckCircle2 size={18} color="#C62828" />
+          </View>
+          <View>
+            <Text style={styles.summaryLabel}>{t("outstandingAmount")}</Text>
+            <Text style={styles.summaryValue}>
+              {summary.outstanding.toFixed(2)} ETB
+            </Text>
           </View>
         </View>
       </View>
     </View>
+  );
+
+  const renderHeader = () => (
+    <View style={styles.headerWithSummary}>{renderSummaryCard()}</View>
   );
 
   const renderEmpty = () => (
@@ -516,21 +522,33 @@ export default function ActivityHistoryScreen() {
     );
   }
 
+  // Calculate approximate sticky header height
+  const stickyHeaderHeight = groups.length > 0 ? 140 : 90;
+
   return (
-    <SafeAreaView
-      style={[styles.container, { paddingTop: Math.max(insets.top, 12) }]}
-    >
+    <SafeAreaView style={styles.container}>
+      <View
+        style={[
+          styles.stickyHeaderWrapper,
+          { paddingTop: Math.max(insets.top, 12) + 16 },
+        ]}
+      >
+        {renderStickyHeader()}
+      </View>
       <FlatList
         data={sortedExpenses}
         renderItem={renderExpenseItem}
         keyExtractor={(item) => item.id}
         ListHeaderComponent={renderHeader}
         ListEmptyComponent={renderEmpty}
-        stickyHeaderIndices={[0]}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
         }
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={[
+          styles.listContent,
+          { paddingTop: stickyHeaderHeight + 16 },
+        ]}
+        contentInsetAdjustmentBehavior="automatic"
       />
 
       {selectedPayment && (
@@ -646,10 +664,35 @@ const styles = StyleSheet.create({
     paddingBottom: 24,
     gap: 16,
   },
-  headerContainer: {
-    marginTop: 16,
-    marginBottom: 12,
+  stickyHeaderWrapper: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 10,
+    backgroundColor: "#fff",
+    borderBottomWidth: 1,
+    borderBottomColor: "#e0e0e0",
+    paddingBottom: 12,
+    paddingHorizontal: 16,
+  },
+  stickyHeaderContainer: {
     gap: 12,
+  },
+  headerContainer: {
+    backgroundColor: "#fff",
+    paddingTop: 16,
+    paddingBottom: 12,
+    paddingHorizontal: 16,
+    marginBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: "#e0e0e0",
+  },
+  headerContent: {
+    gap: 12,
+  },
+  headerWithSummary: {
+    marginTop: 8,
   },
   headerRow: {
     flexDirection: "row",

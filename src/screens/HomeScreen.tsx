@@ -76,10 +76,15 @@ export default function HomeScreen() {
   );
   const [popupPosition, setPopupPosition] = useState({ x: 0, y: 0 });
   const buttonRefs = useRef<{ [key: string]: View | null }>({});
+  const flatListRef = useRef<FlatList>(null);
 
   useFocusEffect(
     useCallback(() => {
       loadGroups();
+      // Scroll to top when screen is focused
+      setTimeout(() => {
+        flatListRef.current?.scrollToOffset({ offset: 0, animated: false });
+      }, 100);
     }, [])
   );
 
@@ -238,6 +243,10 @@ export default function HomeScreen() {
     setRefreshing(true);
     await loadGroups();
     setRefreshing(false);
+    // Scroll to top after refresh
+    setTimeout(() => {
+      flatListRef.current?.scrollToOffset({ offset: 0, animated: true });
+    }, 100);
   };
 
   const handleSort = (option: SortOption) => {
@@ -315,6 +324,46 @@ export default function HomeScreen() {
       setActionMenuVisible(true);
     }
   };
+
+  const renderListHeader = () => (
+    <>
+      {/* Statistics Summary - Only for shared groups */}
+      {groups.length > 0 && (
+        <View style={styles.statsContainer}>
+          <View style={styles.statCard}>
+            <Text style={styles.statValue}>{totalStats.totalGroups}</Text>
+            <Text style={styles.statLabel}>{t("groups")}</Text>
+          </View>
+          <View style={styles.statCard}>
+            <Text style={[styles.statValue, styles.statPositive]}>
+              {totalStats.totalOwed.toFixed(2)}
+            </Text>
+            <Text style={styles.statLabel}>{t("owedToYou")}</Text>
+          </View>
+          <View style={styles.statCard}>
+            <Text style={[styles.statValue, styles.statNegative]}>
+              {totalStats.totalOwing.toFixed(2)}
+            </Text>
+            <Text style={styles.statLabel}>{t("youOwe")}</Text>
+          </View>
+          <View style={styles.statCard}>
+            <Text style={styles.statValue}>{totalStats.totalExpenses}</Text>
+            <Text style={styles.statLabel}>{t("totalExpenses")}</Text>
+          </View>
+        </View>
+      )}
+
+      {/* Personal Expenses Section */}
+      {renderPersonalExpensesCard()}
+
+      {/* Shared Groups Section */}
+      {filteredGroups.length > 0 && (
+        <View style={styles.sharedGroupsSection}>
+          <Text style={styles.sectionHeaderText}>{t("sharedGroups")}</Text>
+        </View>
+      )}
+    </>
+  );
 
   const renderPersonalExpensesCard = () => {
     if (!youGroup) return null;
@@ -529,73 +578,42 @@ export default function HomeScreen() {
         </View>
       </View>
 
-      {/* Statistics Summary - Only for shared groups */}
-      {groups.length > 0 && (
-        <View style={styles.statsContainer}>
-          <View style={styles.statCard}>
-            <Text style={styles.statValue}>{totalStats.totalGroups}</Text>
-            <Text style={styles.statLabel}>{t("groups")}</Text>
-          </View>
-          <View style={styles.statCard}>
-            <Text style={[styles.statValue, styles.statPositive]}>
-              {totalStats.totalOwed.toFixed(2)}
-            </Text>
-            <Text style={styles.statLabel}>{t("owedToYou")}</Text>
-          </View>
-          <View style={styles.statCard}>
-            <Text style={[styles.statValue, styles.statNegative]}>
-              {totalStats.totalOwing.toFixed(2)}
-            </Text>
-            <Text style={styles.statLabel}>{t("youOwe")}</Text>
-          </View>
-          <View style={styles.statCard}>
-            <Text style={styles.statValue}>{totalStats.totalExpenses}</Text>
-            <Text style={styles.statLabel}>{t("totalExpenses")}</Text>
-          </View>
-        </View>
-      )}
-
-      {/* Personal Expenses Section */}
-      {renderPersonalExpensesCard()}
-
-      {/* Shared Groups Section */}
-      {filteredGroups.length > 0 && (
-        <View style={styles.sharedGroupsSection}>
-          <Text style={styles.sectionHeaderText}>{t("sharedGroups")}</Text>
-        </View>
-      )}
-
       {/* Groups List */}
-      {filteredGroups.length === 0 && !youGroup ? (
-        <View style={styles.emptyContainer}>
-          <BarChart3 size={64} color="#ccc" />
-          <Text style={styles.emptyText}>
-            {searchQuery ? t("noGroupsFound") : t("startByAddingGroup")}
-          </Text>
-          <Text style={styles.emptySubtext}>
-            {searchQuery ? t("tryDifferentSearch") : t("addGroupDescription")}
-          </Text>
-          {!searchQuery && (
-            <TouchableOpacity
-              style={styles.emptyButton}
-              onPress={() => navigation.navigate("AddFriend")}
-            >
-              <Text style={styles.emptyButtonText}>{t("startNow")}</Text>
-            </TouchableOpacity>
-          )}
-        </View>
-      ) : filteredGroups.length > 0 ? (
-        <FlatList
-          data={filteredGroups}
-          renderItem={renderGroupItem}
-          keyExtractor={(item) => item.id}
-          refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
-          }
-          contentContainerStyle={styles.listContent}
-          showsVerticalScrollIndicator={false}
-        />
-      ) : null}
+      <FlatList
+        ref={flatListRef}
+        data={filteredGroups}
+        renderItem={renderGroupItem}
+        keyExtractor={(item) => item.id}
+        ListHeaderComponent={renderListHeader}
+        ListEmptyComponent={
+          filteredGroups.length === 0 && !youGroup ? (
+            <View style={styles.emptyContainer}>
+              <BarChart3 size={64} color="#ccc" />
+              <Text style={styles.emptyText}>
+                {searchQuery ? t("noGroupsFound") : t("startByAddingGroup")}
+              </Text>
+              <Text style={styles.emptySubtext}>
+                {searchQuery
+                  ? t("tryDifferentSearch")
+                  : t("addGroupDescription")}
+              </Text>
+              {!searchQuery && (
+                <TouchableOpacity
+                  style={styles.emptyButton}
+                  onPress={() => navigation.navigate("AddFriend")}
+                >
+                  <Text style={styles.emptyButtonText}>{t("startNow")}</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          ) : null
+        }
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+        }
+        contentContainerStyle={styles.listContent}
+        showsVerticalScrollIndicator={false}
+      />
 
       {/* Sort Menu Modal */}
       <Modal
