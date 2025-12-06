@@ -76,6 +76,7 @@ export default function PaymentQRCode({
       transparent
       animationType="slide"
       onRequestClose={onClose}
+      statusBarTranslucent
     >
       <View style={styles.overlay}>
         <TouchableOpacity

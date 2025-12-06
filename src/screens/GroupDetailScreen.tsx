@@ -273,8 +273,8 @@ export default function GroupDetailScreen() {
   }
 
   return (
-    <ScrollView style={styles.container}>
-      {/* Header */}
+    <View style={styles.containerWrapper}>
+      {/* Header - Sticky */}
       <View style={styles.header}>
         <View style={styles.headerIcon}>
           <Text style={styles.headerIconText}>
@@ -287,294 +287,292 @@ export default function GroupDetailScreen() {
         </Text>
       </View>
 
-      {/* Members Section */}
-      <View style={styles.section}>
-        <View style={styles.sectionHeader}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <Users size={20} color="#4CAF50" />
-            <Text style={styles.sectionTitle}>{t("members")}</Text>
-          </View>
-          <TouchableOpacity
-            style={styles.addMemberButton}
-            onPress={() => {
-              setSearchQuery("");
-              setSearchResults([]);
-              setAddMemberModalVisible(true);
-            }}
-          >
-            <UserPlus size={16} color="#fff" style={{ marginRight: 4 }} />
-            <Text style={styles.addMemberButtonText}>{t("addMember")}</Text>
-          </TouchableOpacity>
-        </View>
-        <View style={styles.membersList}>
-          {groupMembers.map((member, index) => (
-            <View key={member.id} style={styles.memberItem}>
-              <View style={styles.memberAvatar}>
-                <Text style={styles.memberAvatarText}>
-                  {member.name.charAt(0).toUpperCase()}
-                </Text>
+      <ScrollView style={styles.container}>
+        {/* Members Section - Hide for "You" group */}
+        {group.name !== "You" && (
+          <View style={styles.section}>
+            <View style={styles.sectionHeader}>
+              <View
+                style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
+              >
+                <Users size={20} color="#4CAF50" />
+                <Text style={styles.sectionTitle}>{t("members")}</Text>
               </View>
-              <View style={styles.memberInfo}>
-                <Text style={styles.memberName}>{member.name}</Text>
-                <Text style={styles.memberPhone}>{member.phone}</Text>
-              </View>
-            </View>
-          ))}
-        </View>
-      </View>
-
-      {/* Balance Section */}
-      <View style={styles.section}>
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 8,
-            marginBottom: 15,
-          }}
-        >
-          <Wallet size={20} color="#4CAF50" />
-          <Text style={styles.sectionTitle}>{t("balance")}</Text>
-        </View>
-        {Object.entries(balances).length === 0 ? (
-          <View style={styles.emptyState}>
-            <Wallet size={48} color="#ccc" />
-            <Text style={styles.emptyStateText}>{t("noExpenses")}</Text>
-          </View>
-        ) : (
-          Object.entries(balances).map(([userId, balance]) => {
-            const user = users[userId];
-            const userName = user?.name || `User ${userId.slice(0, 8)}`;
-            const isPositive = balance > 0;
-            const absBalance = Math.abs(balance);
-
-            return (
-              <View key={userId} style={styles.balanceItem}>
-                <View style={styles.balanceLeft}>
-                  <View
-                    style={[
-                      styles.balanceIndicator,
-                      isPositive
-                        ? styles.balanceIndicatorPositive
-                        : styles.balanceIndicatorNegative,
-                    ]}
-                  />
-                  <View>
-                    <Text style={styles.balanceUser}>{userName}</Text>
-                    <Text
-                      style={[
-                        styles.balanceDescription,
-                        isPositive
-                          ? styles.balanceDescriptionPositive
-                          : styles.balanceDescriptionNegative,
-                      ]}
-                    >
-                      {isPositive ? t("owesYou") : t("youOwe")}
-                    </Text>
-                  </View>
-                </View>
-                <Text
-                  style={[
-                    styles.balanceAmount,
-                    isPositive ? styles.positive : styles.negative,
-                  ]}
-                >
-                  {absBalance.toFixed(2)} ETB
-                </Text>
-              </View>
-            );
-          })
-        )}
-      </View>
-
-      {/* Recent Expenses */}
-      {recentExpenses.length > 0 && (
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <View
-              style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
-            >
-              <Receipt size={20} color="#4CAF50" />
-              <Text style={styles.sectionTitle}>{t("recentExpenses")}</Text>
-            </View>
-            <TouchableOpacity
-              onPress={() =>
-                (navigation as any).navigate("Main", {
-                  screen: "ActivityTab",
-                  params: { groupId },
-                })
-              }
-            >
-              <Text style={styles.viewAllText}>{t("viewAll")}</Text>
-            </TouchableOpacity>
-          </View>
-          <FlatList
-            data={recentExpenses}
-            renderItem={renderExpenseItem}
-            keyExtractor={(item) => item.id}
-            scrollEnabled={false}
-          />
-        </View>
-      )}
-
-      {/* Action Buttons */}
-      <View style={styles.actionsContainer}>
-        <TouchableOpacity
-          style={styles.primaryButton}
-          onPress={() => navigation.navigate("AddExpense", { groupId })}
-        >
-          <Plus size={24} color="#fff" style={{ marginRight: 8 }} />
-          <Text style={styles.primaryButtonText}>{t("addExpense")}</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.secondaryButton}
-          onPress={() =>
-            (navigation as any).navigate("Main", {
-              screen: "ActivityTab",
-              params: { groupId },
-            })
-          }
-        >
-          <List size={24} color="#4CAF50" style={{ marginRight: 8 }} />
-          <Text style={styles.secondaryButtonText}>{t("viewAllExpenses")}</Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* Add Member Modal */}
-      <Modal
-        visible={addMemberModalVisible}
-        transparent={true}
-        animationType="fade"
-        onRequestClose={() => setAddMemberModalVisible(false)}
-      >
-        <TouchableOpacity
-          style={styles.modalOverlay}
-          activeOpacity={1}
-          onPress={() => {
-            setAddMemberModalVisible(false);
-            setSearchQuery("");
-            setSearchResults([]);
-          }}
-        >
-          <TouchableOpacity
-            activeOpacity={1}
-            onPress={(e) => e.stopPropagation()}
-            style={styles.modalContentWrapper}
-          >
-            <View style={styles.modalContent}>
-              <Text style={styles.modalTitle}>{t("addMember")}</Text>
-              <Text style={styles.modalSubtitle}>
-                {t("searchByNameOrPhone")}
-              </Text>
-
-              <View style={styles.searchContainer}>
-                <TextInput
-                  style={styles.searchInput}
-                  placeholder={t("searchByNameOrPhone")}
-                  value={searchQuery}
-                  onChangeText={setSearchQuery}
-                  autoCapitalize="none"
-                />
-                <TouchableOpacity
-                  style={styles.searchButton}
-                  onPress={handleSearchUser}
-                  disabled={isSearching}
-                >
-                  {isSearching ? (
-                    <ActivityIndicator color="#fff" size="small" />
-                  ) : (
-                    <Search size={24} color="#fff" />
-                  )}
-                </TouchableOpacity>
-              </View>
-
-              {friendSuggestions.length > 0 && (
-                <View style={styles.friendSuggestionContainer}>
-                  <Text style={styles.friendSuggestionTitle}>
-                    {t("quickAddFromFriends")}
-                  </Text>
-                  <View style={styles.friendSuggestionList}>
-                    {friendSuggestions.map((friend) => (
-                      <TouchableOpacity
-                        key={friend.id}
-                        style={styles.friendSuggestionItem}
-                        onPress={() => handleAddMember(friend)}
-                      >
-                        <View style={styles.friendSuggestionAvatar}>
-                          <Text style={styles.friendSuggestionAvatarText}>
-                            {friend.name.charAt(0).toUpperCase()}
-                          </Text>
-                        </View>
-                        <View style={styles.friendSuggestionInfo}>
-                          <Text style={styles.friendSuggestionName}>
-                            {friend.name}
-                          </Text>
-                          {friend.phone ? (
-                            <Text style={styles.friendSuggestionPhone}>
-                              {friend.phone}
-                            </Text>
-                          ) : null}
-                        </View>
-                        <View style={styles.friendSuggestionAction}>
-                          <Plus size={16} color="#4CAF50" />
-                        </View>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                </View>
-              )}
-
-              {searchResults.length > 0 && (
-                <View style={styles.searchResults}>
-                  {searchResults.map((user) => (
-                    <View key={user.id} style={styles.searchResultItem}>
-                      <View style={styles.searchResultAvatar}>
-                        <Text style={styles.searchResultAvatarText}>
-                          {user.name.charAt(0).toUpperCase()}
-                        </Text>
-                      </View>
-                      <View style={styles.searchResultInfo}>
-                        <Text style={styles.searchResultName}>{user.name}</Text>
-                        <Text style={styles.searchResultPhone}>
-                          {user.phone}
-                        </Text>
-                      </View>
-                      <TouchableOpacity
-                        style={styles.addButton}
-                        onPress={() => handleAddMember(user)}
-                      >
-                        <Plus
-                          size={18}
-                          color="#fff"
-                          style={{ marginRight: 4 }}
-                        />
-                        <Text style={styles.addButtonText}>{t("add")}</Text>
-                      </TouchableOpacity>
-                    </View>
-                  ))}
-                </View>
-              )}
-
               <TouchableOpacity
-                style={styles.closeButton}
+                style={styles.addMemberButton}
                 onPress={() => {
-                  setAddMemberModalVisible(false);
                   setSearchQuery("");
                   setSearchResults([]);
+                  setAddMemberModalVisible(true);
                 }}
               >
-                <Text style={styles.closeButtonText}>{t("close")}</Text>
+                <UserPlus size={16} color="#fff" style={{ marginRight: 4 }} />
+                <Text style={styles.addMemberButtonText}>{t("addMember")}</Text>
               </TouchableOpacity>
             </View>
+            <View style={styles.membersList}>
+              {groupMembers.map((member, index) => (
+                <View key={member.id} style={styles.memberItem}>
+                  <View style={styles.memberAvatar}>
+                    <Text style={styles.memberAvatarText}>
+                      {member.name.charAt(0).toUpperCase()}
+                    </Text>
+                  </View>
+                  <View style={styles.memberInfo}>
+                    <Text style={styles.memberName}>{member.name}</Text>
+                    <Text style={styles.memberPhone}>{member.phone}</Text>
+                  </View>
+                </View>
+              ))}
+            </View>
+          </View>
+        )}
+
+        {/* Balance Section */}
+        <View style={styles.section}>
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 8,
+              marginBottom: 15,
+            }}
+          >
+            <Wallet size={20} color="#4CAF50" />
+            <Text style={styles.sectionTitle}>{t("balance")}</Text>
+          </View>
+          {Object.entries(balances).length === 0 ? (
+            <View style={styles.emptyState}>
+              <Wallet size={48} color="#ccc" />
+              <Text style={styles.emptyStateText}>{t("noExpenses")}</Text>
+            </View>
+          ) : (
+            Object.entries(balances).map(([userId, balance]) => {
+              const user = users[userId];
+              const userName = user?.name || `User ${userId.slice(0, 8)}`;
+              const isPositive = balance > 0;
+              const absBalance = Math.abs(balance);
+
+              return (
+                <View key={userId} style={styles.balanceItem}>
+                  <View style={styles.balanceLeft}>
+                    <View
+                      style={[
+                        styles.balanceIndicator,
+                        isPositive
+                          ? styles.balanceIndicatorPositive
+                          : styles.balanceIndicatorNegative,
+                      ]}
+                    />
+                    <View>
+                      <Text style={styles.balanceUser}>{userName}</Text>
+                      <Text
+                        style={[
+                          styles.balanceDescription,
+                          isPositive
+                            ? styles.balanceDescriptionPositive
+                            : styles.balanceDescriptionNegative,
+                        ]}
+                      >
+                        {isPositive ? t("owesYou") : t("youOwe")}
+                      </Text>
+                    </View>
+                  </View>
+                  <Text
+                    style={[
+                      styles.balanceAmount,
+                      isPositive ? styles.positive : styles.negative,
+                    ]}
+                  >
+                    {absBalance.toFixed(2)} ETB
+                  </Text>
+                </View>
+              );
+            })
+          )}
+        </View>
+
+        {/* Recent Expenses */}
+        {recentExpenses.length > 0 && (
+          <View style={styles.section}>
+            <View style={styles.sectionHeader}>
+              <View
+                style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
+              >
+                <Receipt size={20} color="#4CAF50" />
+                <Text style={styles.sectionTitle}>{t("recentExpenses")}</Text>
+              </View>
+              <TouchableOpacity
+                onPress={() =>
+                  (navigation as any).navigate("Main", {
+                    screen: "ActivityTab",
+                    params: { groupId },
+                  })
+                }
+              >
+                <Text style={styles.viewAllText}>{t("viewAll")}</Text>
+              </TouchableOpacity>
+            </View>
+            <FlatList
+              data={recentExpenses}
+              renderItem={renderExpenseItem}
+              keyExtractor={(item) => item.id}
+              scrollEnabled={false}
+            />
+          </View>
+        )}
+
+        {/* Add Member Modal */}
+        <Modal
+          visible={addMemberModalVisible}
+          transparent={true}
+          animationType="fade"
+          onRequestClose={() => setAddMemberModalVisible(false)}
+          statusBarTranslucent
+        >
+          <TouchableOpacity
+            style={styles.modalOverlay}
+            activeOpacity={1}
+            onPress={() => {
+              setAddMemberModalVisible(false);
+              setSearchQuery("");
+              setSearchResults([]);
+            }}
+          >
+            <TouchableOpacity
+              activeOpacity={1}
+              onPress={(e) => e.stopPropagation()}
+              style={styles.modalContentWrapper}
+            >
+              <View style={styles.modalContent}>
+                <Text style={styles.modalTitle}>{t("addMember")}</Text>
+                <Text style={styles.modalSubtitle}>
+                  {t("searchByNameOrPhone")}
+                </Text>
+
+                <View style={styles.searchContainer}>
+                  <TextInput
+                    style={styles.searchInput}
+                    placeholder={t("searchByNameOrPhone")}
+                    value={searchQuery}
+                    onChangeText={setSearchQuery}
+                    autoCapitalize="none"
+                  />
+                  <TouchableOpacity
+                    style={styles.searchButton}
+                    onPress={handleSearchUser}
+                    disabled={isSearching}
+                  >
+                    {isSearching ? (
+                      <ActivityIndicator color="#fff" size="small" />
+                    ) : (
+                      <Search size={24} color="#fff" />
+                    )}
+                  </TouchableOpacity>
+                </View>
+
+                {friendSuggestions.length > 0 && (
+                  <View style={styles.friendSuggestionContainer}>
+                    <Text style={styles.friendSuggestionTitle}>
+                      {t("quickAddFromFriends")}
+                    </Text>
+                    <View style={styles.friendSuggestionList}>
+                      {friendSuggestions.map((friend) => (
+                        <TouchableOpacity
+                          key={friend.id}
+                          style={styles.friendSuggestionItem}
+                          onPress={() => handleAddMember(friend)}
+                        >
+                          <View style={styles.friendSuggestionAvatar}>
+                            <Text style={styles.friendSuggestionAvatarText}>
+                              {friend.name.charAt(0).toUpperCase()}
+                            </Text>
+                          </View>
+                          <View style={styles.friendSuggestionInfo}>
+                            <Text style={styles.friendSuggestionName}>
+                              {friend.name}
+                            </Text>
+                            {friend.phone ? (
+                              <Text style={styles.friendSuggestionPhone}>
+                                {friend.phone}
+                              </Text>
+                            ) : null}
+                          </View>
+                          <View style={styles.friendSuggestionAction}>
+                            <Plus size={16} color="#4CAF50" />
+                          </View>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  </View>
+                )}
+
+                {searchResults.length > 0 && (
+                  <View style={styles.searchResults}>
+                    {searchResults.map((user) => (
+                      <View key={user.id} style={styles.searchResultItem}>
+                        <View style={styles.searchResultAvatar}>
+                          <Text style={styles.searchResultAvatarText}>
+                            {user.name.charAt(0).toUpperCase()}
+                          </Text>
+                        </View>
+                        <View style={styles.searchResultInfo}>
+                          <Text style={styles.searchResultName}>
+                            {user.name}
+                          </Text>
+                          <Text style={styles.searchResultPhone}>
+                            {user.phone}
+                          </Text>
+                        </View>
+                        <TouchableOpacity
+                          style={styles.addButton}
+                          onPress={() => handleAddMember(user)}
+                        >
+                          <Plus
+                            size={18}
+                            color="#fff"
+                            style={{ marginRight: 4 }}
+                          />
+                          <Text style={styles.addButtonText}>{t("add")}</Text>
+                        </TouchableOpacity>
+                      </View>
+                    ))}
+                  </View>
+                )}
+
+                <TouchableOpacity
+                  style={styles.closeButton}
+                  onPress={() => {
+                    setAddMemberModalVisible(false);
+                    setSearchQuery("");
+                    setSearchResults([]);
+                  }}
+                >
+                  <Text style={styles.closeButtonText}>{t("close")}</Text>
+                </TouchableOpacity>
+              </View>
+            </TouchableOpacity>
           </TouchableOpacity>
-        </TouchableOpacity>
-      </Modal>
-    </ScrollView>
+        </Modal>
+      </ScrollView>
+
+      {/* Floating Action Button for Add Expense */}
+      <TouchableOpacity
+        style={styles.fab}
+        onPress={() => navigation.navigate("AddExpense", { groupId })}
+        activeOpacity={0.8}
+      >
+        <Plus size={28} color="#fff" />
+      </TouchableOpacity>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  containerWrapper: {
+    flex: 1,
+    backgroundColor: "#f5f5f5",
+  },
   container: {
     flex: 1,
     backgroundColor: "#f5f5f5",
@@ -840,12 +838,24 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "bold",
   },
-  modalOverlay: {
+  fab: {
     position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
+    right: 20,
+    bottom: 20,
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: "#4CAF50",
+    justifyContent: "center",
+    alignItems: "center",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 8,
+  },
+  modalOverlay: {
+    flex: 1,
     backgroundColor: "rgba(0, 0, 0, 0.5)",
     justifyContent: "center",
     alignItems: "center",

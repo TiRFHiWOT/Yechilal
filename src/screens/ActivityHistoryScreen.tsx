@@ -526,6 +526,7 @@ export default function ActivityHistoryScreen() {
         keyExtractor={(item) => item.id}
         ListHeaderComponent={renderHeader}
         ListEmptyComponent={renderEmpty}
+        stickyHeaderIndices={[0]}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
         }
@@ -553,13 +554,18 @@ export default function ActivityHistoryScreen() {
         transparent
         animationType="fade"
         onRequestClose={() => setSortMenuVisible(false)}
+        statusBarTranslucent
       >
         <TouchableOpacity
           style={styles.modalOverlay}
           activeOpacity={1}
           onPress={() => setSortMenuVisible(false)}
         >
-          <View style={styles.sortMenu}>
+          <TouchableOpacity
+            activeOpacity={1}
+            onPress={(e) => e.stopPropagation()}
+            style={styles.sortMenu}
+          >
             <Text style={styles.sortMenuTitle}>{t("sortBy")}</Text>
             <TouchableOpacity
               style={styles.sortOption}
@@ -618,7 +624,7 @@ export default function ActivityHistoryScreen() {
                 <CheckCircle2 size={18} color="#4CAF50" />
               )}
             </TouchableOpacity>
-          </View>
+          </TouchableOpacity>
         </TouchableOpacity>
       </Modal>
     </SafeAreaView>

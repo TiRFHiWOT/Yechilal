@@ -323,6 +323,8 @@ export const borrowingService = {
     const alreadyBorrowed = borrowing ? borrowing.amount : 0;
 
     // Get expected spending for next period (from expected_category_spending)
+    // Note: Expected spending is for tracking/planning only, not a reservation
+    // So we don't subtract it from available borrowing amount
     const expectedSpendingList =
       await budgetService.getUserExpectedCategorySpending(userId);
     const expectedForPeriod = expectedSpendingList.filter(
@@ -334,10 +336,9 @@ export const borrowingService = {
     );
 
     // Calculate remaining
-    const remaining = Math.max(
-      0,
-      nextPeriodLimit - alreadyBorrowed - expectedSpending
-    );
+    // Only subtract already borrowed amounts, not expected spending
+    // Expected spending is just a planning tool, not a reserved amount
+    const remaining = Math.max(0, nextPeriodLimit - alreadyBorrowed);
 
     return {
       remaining,

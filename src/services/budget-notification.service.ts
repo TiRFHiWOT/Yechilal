@@ -2,6 +2,7 @@ import Toast from "react-native-toast-message";
 import { budgetService } from "./budget.service";
 import { expenseTrackingService } from "./expense-tracking.service";
 import { SpendingPeriod } from "../types";
+import i18n from "../utils/i18n";
 
 export const budgetNotificationService = {
   /**
@@ -37,8 +38,8 @@ export const budgetNotificationService = {
 
       const percentage = (spent / limit) * 100;
 
-      // Show notification if exceeded
-      if (percentage >= 100) {
+      // Show notification if exceeded (over 100%)
+      if (percentage > 100) {
         const periodLabel =
           period === "daily"
             ? "Today"
@@ -55,6 +56,26 @@ export const budgetNotificationService = {
             2
           )} / ${limit.toFixed(2)} ETB)`,
           visibilityTime: 5000,
+        });
+      }
+      // Show notification if exactly at limit (100%)
+      else if (percentage === 100) {
+        const periodLabel =
+          period === "daily"
+            ? "today"
+            : period === "weekly"
+            ? "this week"
+            : period === "monthly"
+            ? "this month"
+            : "this year";
+
+        Toast.show({
+          type: "info",
+          text1: i18n.t("budgetLimitReached"),
+          text2: `You've reached your ${periodLabel} budget limit (${spent.toFixed(
+            2
+          )} / ${limit.toFixed(2)} ETB)`,
+          visibilityTime: 4000,
         });
       }
       // Show warning if approaching limit (80-100%)

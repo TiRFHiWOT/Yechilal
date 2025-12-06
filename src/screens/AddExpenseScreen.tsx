@@ -41,6 +41,7 @@ export default function AddExpenseScreen() {
   const [successMessage, setSuccessMessage] = useState(
     t("expenseAddedSubtitle")
   );
+  const [isYouGroup, setIsYouGroup] = useState(false);
 
   const successAnim = useRef(new Animated.Value(0)).current;
 
@@ -154,6 +155,21 @@ export default function AddExpenseScreen() {
         return;
       }
 
+      // Check if this is the "You" group
+      const isYou = group.name === "You";
+      setIsYouGroup(isYou);
+
+      if (isYou) {
+        // For "You" group, get the full user profile
+        const userProfile = await userService.getUserById(user.id);
+        if (userProfile) {
+          setGroupMembers([userProfile]);
+          setSelectedMembers([user.id]);
+        }
+        setLoadingMembers(false);
+        return;
+      }
+
       // Load user details for each member
       const memberPromises = group.members.map((memberId) =>
         userService.getUserById(memberId)
@@ -195,7 +211,7 @@ export default function AddExpenseScreen() {
   };
 
   const handleSave = async () => {
-    if (!description || !amount || selectedMembers.length === 0) {
+    if (!description || !amount) {
       Alert.alert(t("error"), "Please fill all fields");
       return;
     }
@@ -213,31 +229,51 @@ export default function AddExpenseScreen() {
 
       let splits: ExpenseSplit[];
 
-      if (splitMethod === "equal") {
-        const splitAmount = calculateEqualSplit(
-          totalAmount,
-          selectedMembers.length
-        );
-        splits = selectedMembers.map((userId) => ({
-          userId,
-          owedAmount: splitAmount,
-          isPaid: false,
-        }));
+      // For "You" group, create a simple split with just the user
+      if (isYouGroup) {
+        splits = [
+          {
+            userId: user.id,
+            owedAmount: totalAmount,
+            isPaid: false,
+          },
+        ];
       } else {
-        const totalCustom = Object.values(customSplits).reduce((sum, val) => {
-          return sum + (parseFloat(val) || 0);
-        }, 0);
-
-        if (Math.abs(totalCustom - totalAmount) > 0.01) {
-          Alert.alert(t("error"), "Custom splits must equal the total amount");
+        // For shared groups, use the existing logic
+        if (selectedMembers.length === 0) {
+          Alert.alert(t("error"), "Please select at least one member");
           return;
         }
 
-        splits = Object.entries(customSplits).map(([userId, amountStr]) => ({
-          userId,
-          owedAmount: parseFloat(amountStr) || 0,
-          isPaid: false,
-        }));
+        if (splitMethod === "equal") {
+          const splitAmount = calculateEqualSplit(
+            totalAmount,
+            selectedMembers.length
+          );
+          splits = selectedMembers.map((userId) => ({
+            userId,
+            owedAmount: splitAmount,
+            isPaid: false,
+          }));
+        } else {
+          const totalCustom = Object.values(customSplits).reduce((sum, val) => {
+            return sum + (parseFloat(val) || 0);
+          }, 0);
+
+          if (Math.abs(totalCustom - totalAmount) > 0.01) {
+            Alert.alert(
+              t("error"),
+              "Custom splits must equal the total amount"
+            );
+            return;
+          }
+
+          splits = Object.entries(customSplits).map(([userId, amountStr]) => ({
+            userId,
+            owedAmount: parseFloat(amountStr) || 0,
+            isPaid: false,
+          }));
+        }
       }
 
       const createdExpense = await expenseService.createExpense(
@@ -371,158 +407,170 @@ export default function AddExpenseScreen() {
             editable={!isLoading}
           />
 
-          <Text style={styles.label}>{t("selectFriends")}</Text>
-          <View style={styles.membersContainer}>
-            {groupMembers.map((member) => (
-              <TouchableOpacity
-                key={member.id}
-                style={[
-                  styles.memberItem,
-                  selectedMembers.includes(member.id) &&
-                    styles.memberItemSelected,
-                ]}
-                onPress={() => toggleMember(member.id)}
-                disabled={isLoading}
-              >
-                <Text
-                  style={[
-                    styles.memberName,
-                    selectedMembers.includes(member.id) &&
-                      styles.memberNameSelected,
-                  ]}
-                >
-                  {member.name}
-                </Text>
-                {selectedMembers.includes(member.id) && (
-                  <Text style={styles.checkmark}>✓</Text>
-                )}
-              </TouchableOpacity>
-            ))}
-          </View>
-
-          <Text style={styles.label}>{t("splitMethod")}</Text>
-          <View style={styles.methodContainer}>
-            <TouchableOpacity
-              style={[
-                styles.methodButton,
-                splitMethod === "equal" && styles.methodButtonActive,
-              ]}
-              onPress={() => setSplitMethod("equal")}
-              disabled={isLoading}
-            >
-              <Text
-                style={[
-                  styles.methodButtonText,
-                  splitMethod === "equal" && styles.methodButtonTextActive,
-                ]}
-              >
-                {t("equal")}
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[
-                styles.methodButton,
-                splitMethod === "custom" && styles.methodButtonActive,
-              ]}
-              onPress={() => setSplitMethod("custom")}
-              disabled={isLoading}
-            >
-              <Text
-                style={[
-                  styles.methodButtonText,
-                  splitMethod === "custom" && styles.methodButtonTextActive,
-                ]}
-              >
-                {t("custom")}
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          {splitMethod === "custom" && amount && selectedMembers.length > 0 && (
-            <View style={styles.customSplits}>
-              <Text style={styles.label}>{t("customSplits")}</Text>
-              {selectedMembers.map((userId) => {
-                const member = groupMembers.find((m) => m.id === userId);
-                return (
-                  <View key={userId} style={styles.customSplitItem}>
-                    <Text style={styles.customSplitLabel}>
-                      {member?.name || "User"}
+          {/* Only show friend selection and split method for shared groups */}
+          {!isYouGroup && (
+            <>
+              <Text style={styles.label}>{t("selectFriends")}</Text>
+              <View style={styles.membersContainer}>
+                {groupMembers.map((member) => (
+                  <TouchableOpacity
+                    key={member.id}
+                    style={[
+                      styles.memberItem,
+                      selectedMembers.includes(member.id) &&
+                        styles.memberItemSelected,
+                    ]}
+                    onPress={() => toggleMember(member.id)}
+                    disabled={isLoading}
+                  >
+                    <Text
+                      style={[
+                        styles.memberName,
+                        selectedMembers.includes(member.id) &&
+                          styles.memberNameSelected,
+                      ]}
+                    >
+                      {member.name}
                     </Text>
-                    <TextInput
-                      style={styles.customSplitInput}
-                      placeholder="0.00"
-                      value={customSplits[userId] || ""}
-                      onChangeText={(text) => {
-                        const newValue = parseFloat(text) || 0;
-                        const totalAmount = parseFloat(amount) || 0;
+                    {selectedMembers.includes(member.id) && (
+                      <Text style={styles.checkmark}>✓</Text>
+                    )}
+                  </TouchableOpacity>
+                ))}
+              </View>
 
-                        // Calculate the sum of other splits
-                        const otherSplitsSum = Object.entries(customSplits)
-                          .filter(([id]) => id !== userId)
-                          .reduce(
-                            (sum, [, val]) => sum + (parseFloat(val) || 0),
-                            0
-                          );
+              <Text style={styles.label}>{t("splitMethod")}</Text>
+              <View style={styles.methodContainer}>
+                <TouchableOpacity
+                  style={[
+                    styles.methodButton,
+                    splitMethod === "equal" && styles.methodButtonActive,
+                  ]}
+                  onPress={() => setSplitMethod("equal")}
+                  disabled={isLoading}
+                >
+                  <Text
+                    style={[
+                      styles.methodButtonText,
+                      splitMethod === "equal" && styles.methodButtonTextActive,
+                    ]}
+                  >
+                    {t("equal")}
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[
+                    styles.methodButton,
+                    splitMethod === "custom" && styles.methodButtonActive,
+                  ]}
+                  onPress={() => setSplitMethod("custom")}
+                  disabled={isLoading}
+                >
+                  <Text
+                    style={[
+                      styles.methodButtonText,
+                      splitMethod === "custom" && styles.methodButtonTextActive,
+                    ]}
+                  >
+                    {t("custom")}
+                  </Text>
+                </TouchableOpacity>
+              </View>
 
-                        // Calculate remaining amount for others
-                        const remainingForOthers = totalAmount - newValue;
+              {splitMethod === "custom" &&
+                amount &&
+                selectedMembers.length > 0 && (
+                  <View style={styles.customSplits}>
+                    <Text style={styles.label}>{t("customSplits")}</Text>
+                    {selectedMembers.map((userId) => {
+                      const member = groupMembers.find((m) => m.id === userId);
+                      return (
+                        <View key={userId} style={styles.customSplitItem}>
+                          <Text style={styles.customSplitLabel}>
+                            {member?.name || "User"}
+                          </Text>
+                          <TextInput
+                            style={styles.customSplitInput}
+                            placeholder="0.00"
+                            value={customSplits[userId] || ""}
+                            onChangeText={(text) => {
+                              const newValue = parseFloat(text) || 0;
+                              const totalAmount = parseFloat(amount) || 0;
 
-                        // Get other member IDs
-                        const otherMemberIds = selectedMembers.filter(
-                          (id) => id !== userId
-                        );
+                              // Calculate the sum of other splits
+                              const otherSplitsSum = Object.entries(
+                                customSplits
+                              )
+                                .filter(([id]) => id !== userId)
+                                .reduce(
+                                  (sum, [, val]) =>
+                                    sum + (parseFloat(val) || 0),
+                                  0
+                                );
 
-                        if (
-                          otherMemberIds.length > 0 &&
-                          remainingForOthers >= 0
-                        ) {
-                          // Distribute remaining amount equally among others
-                          const splitForOthers =
-                            remainingForOthers / otherMemberIds.length;
+                              // Calculate remaining amount for others
+                              const remainingForOthers = totalAmount - newValue;
 
-                          const newSplits = {
-                            ...customSplits,
-                            [userId]: text,
-                          };
+                              // Get other member IDs
+                              const otherMemberIds = selectedMembers.filter(
+                                (id) => id !== userId
+                              );
 
-                          // Update other members' splits
-                          otherMemberIds.forEach((id) => {
-                            newSplits[id] = splitForOthers.toFixed(2);
-                          });
+                              if (
+                                otherMemberIds.length > 0 &&
+                                remainingForOthers >= 0
+                              ) {
+                                // Distribute remaining amount equally among others
+                                const splitForOthers =
+                                  remainingForOthers / otherMemberIds.length;
 
-                          setCustomSplits(newSplits);
-                        } else {
-                          // Just update the current field
-                          setCustomSplits({
-                            ...customSplits,
-                            [userId]: text,
-                          });
-                        }
-                      }}
-                      keyboardType="decimal-pad"
-                      editable={!isLoading}
-                    />
+                                const newSplits = {
+                                  ...customSplits,
+                                  [userId]: text,
+                                };
+
+                                // Update other members' splits
+                                otherMemberIds.forEach((id) => {
+                                  newSplits[id] = splitForOthers.toFixed(2);
+                                });
+
+                                setCustomSplits(newSplits);
+                              } else {
+                                // Just update the current field
+                                setCustomSplits({
+                                  ...customSplits,
+                                  [userId]: text,
+                                });
+                              }
+                            }}
+                            keyboardType="decimal-pad"
+                            editable={!isLoading}
+                          />
+                        </View>
+                      );
+                    })}
+                    <Text style={styles.totalHint}>
+                      {t("total")}:{" "}
+                      {Object.values(customSplits)
+                        .reduce((sum, val) => sum + (parseFloat(val) || 0), 0)
+                        .toFixed(2)}{" "}
+                      ETB
+                    </Text>
                   </View>
-                );
-              })}
-              <Text style={styles.totalHint}>
-                {t("total")}:{" "}
-                {Object.values(customSplits)
-                  .reduce((sum, val) => sum + (parseFloat(val) || 0), 0)
-                  .toFixed(2)}{" "}
-                ETB
-              </Text>
-            </View>
-          )}
+                )}
 
-          {selectedMembers.length > 0 && amount && splitMethod === "equal" && (
-            <View style={styles.splitPreview}>
-              <Text style={styles.splitPreviewText}>
-                {t("splitAmount")}:{" "}
-                {(parseFloat(amount) / selectedMembers.length).toFixed(2)} ETB{" "}
-                {t("perPerson")}
-              </Text>
-            </View>
+              {selectedMembers.length > 0 &&
+                amount &&
+                splitMethod === "equal" && (
+                  <View style={styles.splitPreview}>
+                    <Text style={styles.splitPreviewText}>
+                      {t("splitAmount")}:{" "}
+                      {(parseFloat(amount) / selectedMembers.length).toFixed(2)}{" "}
+                      ETB {t("perPerson")}
+                    </Text>
+                  </View>
+                )}
+            </>
           )}
 
           <TouchableOpacity

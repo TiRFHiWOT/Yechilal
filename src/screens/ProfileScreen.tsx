@@ -254,8 +254,8 @@ export default function ProfileScreen() {
   }
 
   return (
-    <ScrollView style={styles.container}>
-      {/* Profile Header */}
+    <View style={styles.container}>
+      {/* Profile Header - Sticky */}
       <View style={styles.profileHeader}>
         <View style={styles.avatarContainer}>
           <TouchableOpacity
@@ -293,59 +293,61 @@ export default function ProfileScreen() {
         </TouchableOpacity>
       </View>
 
-      {/* Settings Section */}
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>{t("settings")}</Text>
+      <ScrollView style={styles.scrollContent}>
+        {/* Settings Section */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>{t("settings")}</Text>
 
-        <TouchableOpacity style={styles.settingItem} onPress={toggleLanguage}>
-          <View style={styles.settingLeft}>
-            <View style={styles.iconWrapper}>
-              <Globe2 size={18} color="#4CAF50" />
+          <TouchableOpacity style={styles.settingItem} onPress={toggleLanguage}>
+            <View style={styles.settingLeft}>
+              <View style={styles.iconWrapper}>
+                <Globe2 size={18} color="#4CAF50" />
+              </View>
+              <Text style={styles.settingLabel}>{t("language")}</Text>
             </View>
-            <Text style={styles.settingLabel}>{t("language")}</Text>
-          </View>
-          <Text style={styles.settingValue}>
-            {currentLanguage === "en" ? t("english") : t("amharic")}
-          </Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* Account Section */}
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>{t("account")}</Text>
-
-        <View style={styles.settingItem}>
-          <View style={styles.settingLeft}>
-            <View style={styles.iconWrapper}>
-              <Phone size={18} color="#4CAF50" />
-            </View>
-            <Text style={styles.settingLabel}>{t("phoneNumber")}</Text>
-          </View>
-          <Text style={styles.settingValue}>{user?.phone || "N/A"}</Text>
+            <Text style={styles.settingValue}>
+              {currentLanguage === "en" ? t("english") : t("amharic")}
+            </Text>
+          </TouchableOpacity>
         </View>
 
-        <View style={styles.settingItem}>
-          <View style={styles.settingLeft}>
-            <View style={styles.iconWrapper}>
-              <Calendar size={18} color="#4CAF50" />
-            </View>
-            <Text style={styles.settingLabel}>{t("memberSince")}</Text>
-          </View>
-          <Text style={styles.settingValue}>
-            {user?.createdAt
-              ? new Date(user.createdAt).toLocaleDateString()
-              : "N/A"}
-          </Text>
-        </View>
-      </View>
+        {/* Account Section */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>{t("account")}</Text>
 
-      {/* Logout Button */}
-      <View style={styles.section}>
-        <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
-          <LogOut size={18} color="#fff" style={{ marginRight: 10 }} />
-          <Text style={styles.logoutButtonText}>{t("logout")}</Text>
-        </TouchableOpacity>
-      </View>
+          <View style={styles.settingItem}>
+            <View style={styles.settingLeft}>
+              <View style={styles.iconWrapper}>
+                <Phone size={18} color="#4CAF50" />
+              </View>
+              <Text style={styles.settingLabel}>{t("phoneNumber")}</Text>
+            </View>
+            <Text style={styles.settingValue}>{user?.phone || "N/A"}</Text>
+          </View>
+
+          <View style={styles.settingItem}>
+            <View style={styles.settingLeft}>
+              <View style={styles.iconWrapper}>
+                <Calendar size={18} color="#4CAF50" />
+              </View>
+              <Text style={styles.settingLabel}>{t("memberSince")}</Text>
+            </View>
+            <Text style={styles.settingValue}>
+              {user?.createdAt
+                ? new Date(user.createdAt).toLocaleDateString()
+                : "N/A"}
+            </Text>
+          </View>
+        </View>
+
+        {/* Logout Button */}
+        <View style={styles.section}>
+          <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
+            <LogOut size={18} color="#fff" style={{ marginRight: 10 }} />
+            <Text style={styles.logoutButtonText}>{t("logout")}</Text>
+          </TouchableOpacity>
+        </View>
+      </ScrollView>
 
       {/* Edit Profile Modal */}
       <Modal
@@ -353,6 +355,7 @@ export default function ProfileScreen() {
         transparent={true}
         animationType="fade"
         onRequestClose={() => setIsEditModalVisible(false)}
+        statusBarTranslucent
       >
         <TouchableOpacity
           style={styles.modalOverlay}
@@ -416,7 +419,7 @@ export default function ProfileScreen() {
           </TouchableOpacity>
         </TouchableOpacity>
       </Modal>
-    </ScrollView>
+    </View>
   );
 }
 
@@ -424,6 +427,9 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: "#f5f5f5",
+  },
+  scrollContent: {
+    flex: 1,
   },
   loadingContainer: {
     flex: 1,
@@ -572,11 +578,7 @@ const styles = StyleSheet.create({
     fontWeight: "bold",
   },
   modalOverlay: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
+    flex: 1,
     backgroundColor: "rgba(0, 0, 0, 0.5)",
     justifyContent: "center",
     alignItems: "center",

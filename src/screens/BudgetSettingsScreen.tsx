@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import {
   View,
   Text,
@@ -9,10 +9,11 @@ import {
   Alert,
   ActivityIndicator,
   Modal,
+  Dimensions,
 } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useFocusEffect } from "@react-navigation/native";
-import { Plus, X, MoreVertical } from "lucide-react-native";
+import { Plus, X, MoreVertical, ChevronDown } from "lucide-react-native";
 import { authService } from "../services/auth.service";
 import { budgetService } from "../services/budget.service";
 import { calculatePeriodLimits } from "../utils/budget-calculator";
@@ -26,6 +27,15 @@ export default function BudgetSettingsScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [hasChanges, setHasChanges] = useState(false);
+  const [initialBudgetState, setInitialBudgetState] = useState<{
+    period: SpendingPeriod | null;
+    limit: string;
+  }>({ period: null, limit: "" });
+  const [showPeriodDropdown, setShowPeriodDropdown] = useState(false);
+  const [showCategoryPeriodDropdown, setShowCategoryPeriodDropdown] = useState<
+    string | null
+  >(null);
 
   // Period budgets - single period selection
   const [selectedPeriod, setSelectedPeriod] = useState<SpendingPeriod | null>(
@@ -107,7 +117,13 @@ export default function BudgetSettingsScreen() {
       monthly: calculated.monthlyLimit,
       annual: calculated.annualLimit,
     });
-  }, [selectedPeriod, selectedPeriodLimit]);
+
+    // Check if there are changes
+    const hasPeriodChanged =
+      selectedPeriod !== initialBudgetState.period ||
+      selectedPeriodLimit !== initialBudgetState.limit;
+    setHasChanges(hasPeriodChanged);
+  }, [selectedPeriod, selectedPeriodLimit, initialBudgetState]);
 
   const loadBudgetSettings = async () => {
     try {
@@ -122,26 +138,40 @@ export default function BudgetSettingsScreen() {
 
       // Load period budgets - determine which period was originally set
       const budget = await budgetService.getUserBudget(user.id);
+      let initialPeriod: SpendingPeriod | null = null;
+      let initialLimit = "";
+
       if (budget) {
         // Determine which period was set (prioritize: daily > weekly > monthly > annual)
         if (budget.dailyLimit) {
+          initialPeriod = "daily";
+          initialLimit = budget.dailyLimit.toString();
           setSelectedPeriod("daily");
           setSelectedPeriodLimit(budget.dailyLimit.toString());
           setIsPeriodLocked(true);
         } else if (budget.weeklyLimit) {
+          initialPeriod = "weekly";
+          initialLimit = budget.weeklyLimit.toString();
           setSelectedPeriod("weekly");
           setSelectedPeriodLimit(budget.weeklyLimit.toString());
           setIsPeriodLocked(true);
         } else if (budget.monthlyLimit) {
+          initialPeriod = "monthly";
+          initialLimit = budget.monthlyLimit.toString();
           setSelectedPeriod("monthly");
           setSelectedPeriodLimit(budget.monthlyLimit.toString());
           setIsPeriodLocked(true);
         } else if (budget.annualLimit) {
+          initialPeriod = "annual";
+          initialLimit = budget.annualLimit.toString();
           setSelectedPeriod("annual");
           setSelectedPeriodLimit(budget.annualLimit.toString());
           setIsPeriodLocked(true);
         }
       }
+
+      setInitialBudgetState({ period: initialPeriod, limit: initialLimit });
+      setHasChanges(false);
 
       // Load expected category spending
       const spending = await budgetService.getUserExpectedCategorySpending(
@@ -180,6 +210,7 @@ export default function BudgetSettingsScreen() {
       setIsPeriodLocked(true);
       Alert.alert(t("success"), t("budgetUpdated"));
       await loadBudgetSettings();
+      setHasChanges(false);
     } catch (error: any) {
       Alert.alert(t("error"), error.message || "Failed to save budget");
     } finally {
@@ -196,20 +227,31 @@ export default function BudgetSettingsScreen() {
 
     try {
       if (amount && parseFloat(amount) > 0) {
-        await budgetService.updateExpectedCategorySpending(
+        const saved = await budgetService.updateExpectedCategorySpending(
           currentUserId,
           category,
           period,
           parseFloat(amount)
         );
+        // Update local state immediately to show the result
+        const updated = expectedSpending.filter(
+          (s) => !(s.category === category && s.period === period)
+        );
+        updated.push(saved);
+        setExpectedSpending(updated);
       } else {
         await budgetService.deleteExpectedCategorySpending(
           currentUserId,
           category,
           period
         );
+        // Remove from local state
+        setExpectedSpending(
+          expectedSpending.filter(
+            (s) => !(s.category === category && s.period === period)
+          )
+        );
       }
-      await loadBudgetSettings();
     } catch (error: any) {
       Alert.alert(
         t("error"),
@@ -318,370 +360,496 @@ export default function BudgetSettingsScreen() {
   }
 
   return (
-    <ScrollView
-      style={styles.container}
-      onScrollBeginDrag={() => setMenuOpenForCategory(null)}
-    >
-      {/* Period Budgets */}
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>{t("periodBudgets")}</Text>
-        <Text style={styles.sectionSubtitle}>
-          {t("setOneLimitAutoCalculate")}
-        </Text>
-
-        {/* Period Selector - Only show if not locked */}
-        {!isPeriodLocked && (
-          <View style={styles.periodSelector}>
-            {PERIODS.map((period) => (
-              <TouchableOpacity
-                key={period}
-                style={[
-                  styles.periodOption,
-                  selectedPeriod === period && styles.periodOptionSelected,
-                ]}
-                onPress={() => {
-                  setSelectedPeriod(period);
-                  // Clear the limit when switching periods
-                  setSelectedPeriodLimit("");
-                }}
-              >
-                <View style={styles.radioButton}>
-                  {selectedPeriod === period && (
-                    <View style={styles.radioButtonInner} />
-                  )}
-                </View>
-                <Text
-                  style={[
-                    styles.periodOptionText,
-                    selectedPeriod === period &&
-                      styles.periodOptionTextSelected,
-                  ]}
-                >
-                  {getPeriodLabel(period)}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        )}
-
-        {/* Show locked period info if locked */}
-        {isPeriodLocked && selectedPeriod && (
-          <View style={styles.lockedPeriodInfo}>
-            <Text style={styles.lockedPeriodText}>
-              {t("basePeriod")}: {getPeriodLabel(selectedPeriod)}
-            </Text>
-          </View>
-        )}
-
-        {/* Selected Period Input */}
-        {selectedPeriod && (
-          <View style={styles.inputGroup}>
-            <Text style={styles.label}>
-              {getPeriodLabel(selectedPeriod)} {t("limit")}
-            </Text>
-            <TextInput
-              style={styles.input}
-              value={selectedPeriodLimit}
-              onChangeText={setSelectedPeriodLimit}
-              placeholder="0.00"
-              keyboardType="decimal-pad"
-            />
-          </View>
-        )}
-
-        {/* Calculated Limits Display */}
-        {Object.keys(calculatedLimits).length > 0 && (
-          <View style={styles.calculatedSection}>
-            <Text style={styles.calculatedTitle}>{t("calculatedLimits")}</Text>
-            {calculatedLimits.daily !== undefined && (
-              <View style={styles.calculatedRow}>
-                <Text style={styles.calculatedLabel}>{t("dailyLimit")}:</Text>
-                <Text style={styles.calculatedValue}>
-                  {calculatedLimits.daily.toFixed(2)} ETB
-                </Text>
-              </View>
-            )}
-            {calculatedLimits.weekly !== undefined && (
-              <View style={styles.calculatedRow}>
-                <Text style={styles.calculatedLabel}>{t("weeklyLimit")}:</Text>
-                <Text style={styles.calculatedValue}>
-                  {calculatedLimits.weekly.toFixed(2)} ETB
-                </Text>
-              </View>
-            )}
-            {calculatedLimits.monthly !== undefined && (
-              <View style={styles.calculatedRow}>
-                <Text style={styles.calculatedLabel}>{t("monthlyLimit")}:</Text>
-                <Text style={styles.calculatedValue}>
-                  {calculatedLimits.monthly.toFixed(2)} ETB
-                </Text>
-              </View>
-            )}
-            {calculatedLimits.annual !== undefined && (
-              <View style={styles.calculatedRow}>
-                <Text style={styles.calculatedLabel}>{t("annualLimit")}:</Text>
-                <Text style={styles.calculatedValue}>
-                  {calculatedLimits.annual.toFixed(2)} ETB
-                </Text>
-              </View>
-            )}
-          </View>
-        )}
-
-        <TouchableOpacity
-          style={[
-            styles.saveButton,
-            (isSaving || !selectedPeriod || !selectedPeriodLimit) &&
-              styles.saveButtonDisabled,
-          ]}
-          onPress={handleSavePeriodBudgets}
-          disabled={isSaving || !selectedPeriod || !selectedPeriodLimit}
-        >
-          {isSaving ? (
-            <ActivityIndicator color="#fff" />
-          ) : (
-            <Text style={styles.saveButtonText}>{t("save")}</Text>
-          )}
-        </TouchableOpacity>
+    <View style={styles.container}>
+      {/* Header - Sticky */}
+      <View style={styles.header}>
+        <View>
+          <Text style={styles.title}>{t("budgetSettings")}</Text>
+          <Text style={styles.subtitle}>{t("setSpendingLimits")}</Text>
+        </View>
       </View>
 
-      {/* Expected Category Spending */}
-      <View style={styles.section}>
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>{t("expectedSpending")}</Text>
+      <ScrollView
+        style={styles.scrollContent}
+        onScrollBeginDrag={() => setMenuOpenForCategory(null)}
+      >
+        {/* Period Budgets */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>{t("periodBudgets")}</Text>
+          <Text style={styles.sectionSubtitle}>
+            {t("setOneLimitAutoCalculate")}
+          </Text>
+
+          {/* Period Dropdown - Only show if not locked */}
+          {!isPeriodLocked && (
+            <View style={styles.inputGroup}>
+              <Text style={styles.label}>{t("period")}</Text>
+              <TouchableOpacity
+                style={styles.dropdown}
+                onPress={() => setShowPeriodDropdown(true)}
+              >
+                <Text
+                  style={[
+                    styles.dropdownText,
+                    !selectedPeriod && styles.dropdownPlaceholder,
+                  ]}
+                >
+                  {selectedPeriod
+                    ? getPeriodLabel(selectedPeriod)
+                    : t("selectPeriod") || "Select Period"}
+                </Text>
+                <ChevronDown size={20} color="#666" />
+              </TouchableOpacity>
+            </View>
+          )}
+
+          {/* Show locked period info if locked */}
+          {isPeriodLocked && selectedPeriod && (
+            <View style={styles.lockedPeriodInfo}>
+              <Text style={styles.lockedPeriodText}>
+                {t("basePeriod")}: {getPeriodLabel(selectedPeriod)}
+              </Text>
+            </View>
+          )}
+
+          {/* Selected Period Input */}
+          {selectedPeriod && (
+            <View style={styles.inputGroup}>
+              <Text style={styles.label}>
+                {getPeriodLabel(selectedPeriod)} {t("limit")}
+              </Text>
+              <TextInput
+                style={styles.input}
+                value={selectedPeriodLimit}
+                onChangeText={setSelectedPeriodLimit}
+                placeholder="0.00"
+                keyboardType="decimal-pad"
+              />
+            </View>
+          )}
+
+          {/* Calculated Limits Display */}
+          {Object.keys(calculatedLimits).length > 0 && (
+            <View style={styles.calculatedSection}>
+              <Text style={styles.calculatedTitle}>
+                {t("calculatedLimits")}
+              </Text>
+              {calculatedLimits.daily !== undefined && (
+                <View style={styles.calculatedRow}>
+                  <Text style={styles.calculatedLabel}>{t("dailyLimit")}:</Text>
+                  <Text style={styles.calculatedValue}>
+                    {calculatedLimits.daily.toFixed(2)} ETB
+                  </Text>
+                </View>
+              )}
+              {calculatedLimits.weekly !== undefined && (
+                <View style={styles.calculatedRow}>
+                  <Text style={styles.calculatedLabel}>
+                    {t("weeklyLimit")}:
+                  </Text>
+                  <Text style={styles.calculatedValue}>
+                    {calculatedLimits.weekly.toFixed(2)} ETB
+                  </Text>
+                </View>
+              )}
+              {calculatedLimits.monthly !== undefined && (
+                <View style={styles.calculatedRow}>
+                  <Text style={styles.calculatedLabel}>
+                    {t("monthlyLimit")}:
+                  </Text>
+                  <Text style={styles.calculatedValue}>
+                    {calculatedLimits.monthly.toFixed(2)} ETB
+                  </Text>
+                </View>
+              )}
+              {calculatedLimits.annual !== undefined && (
+                <View style={styles.calculatedRow}>
+                  <Text style={styles.calculatedLabel}>
+                    {t("annualLimit")}:
+                  </Text>
+                  <Text style={styles.calculatedValue}>
+                    {calculatedLimits.annual.toFixed(2)} ETB
+                  </Text>
+                </View>
+              )}
+            </View>
+          )}
+
           <TouchableOpacity
-            style={styles.addButton}
-            onPress={() => setShowAddCategoryModal(true)}
+            style={[
+              styles.saveButton,
+              (isSaving ||
+                !selectedPeriod ||
+                !selectedPeriodLimit ||
+                !hasChanges) &&
+                styles.saveButtonDisabled,
+            ]}
+            onPress={handleSavePeriodBudgets}
+            disabled={
+              isSaving || !selectedPeriod || !selectedPeriodLimit || !hasChanges
+            }
           >
-            <Plus size={20} color="#4CAF50" />
+            {isSaving ? (
+              <ActivityIndicator color="#fff" />
+            ) : (
+              <Text style={styles.saveButtonText}>{t("save")}</Text>
+            )}
           </TouchableOpacity>
         </View>
-        <Text style={styles.sectionSubtitle}>
-          {t("setExpectedSpendingPerCategory")}
-        </Text>
 
-        {allCategories.map((category) => {
-          const existing = getExpectedSpendingForCategory(category);
-          const isEditing = editingCategory?.category === category;
-          const currentPeriod =
-            editingCategory?.category === category
-              ? editingCategory.period
-              : existing?.period || "monthly";
-          const currentAmount = isEditing
-            ? expectedSpending
-                .find(
-                  (s) => s.category === category && s.period === currentPeriod
-                )
-                ?.expectedAmount.toString() || ""
-            : existing?.expectedAmount.toString() || "";
+        {/* Expected Category Spending */}
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>{t("expectedSpending")}</Text>
+            <TouchableOpacity
+              style={styles.addButton}
+              onPress={() => setShowAddCategoryModal(true)}
+            >
+              <Plus size={20} color="#4CAF50" />
+            </TouchableOpacity>
+          </View>
+          <Text style={styles.sectionSubtitle}>
+            {t("setExpectedSpendingPerCategory")}
+          </Text>
 
-          return (
-            <View key={category} style={styles.categorySection}>
-              <View style={styles.categoryHeader}>
-                <Text style={styles.categoryTitle}>
-                  {getCategoryLabel(category)}
-                  {existing && ` (${getPeriodLabel(existing.period)})`}
-                </Text>
-                {(existing || customCategories.includes(category)) && (
+          {allCategories.map((category) => {
+            const existing = getExpectedSpendingForCategory(category);
+            const isEditing = editingCategory?.category === category;
+            const currentPeriod =
+              editingCategory?.category === category
+                ? editingCategory.period
+                : existing?.period || "monthly";
+            const currentAmount = isEditing
+              ? expectedSpending
+                  .find(
+                    (s) => s.category === category && s.period === currentPeriod
+                  )
+                  ?.expectedAmount.toString() || ""
+              : existing?.expectedAmount.toString() || "";
+
+            return (
+              <View key={category} style={styles.categorySection}>
+                <View style={styles.categoryHeader}>
+                  <Text style={styles.categoryTitle}>
+                    {getCategoryLabel(category)}
+                  </Text>
+                  {(existing || customCategories.includes(category)) && (
+                    <TouchableOpacity
+                      style={styles.menuButton}
+                      onPress={() => {
+                        setMenuOpenForCategory(
+                          menuOpenForCategory === category ? null : category
+                        );
+                      }}
+                    >
+                      <MoreVertical size={20} color="#666" />
+                    </TouchableOpacity>
+                  )}
+                </View>
+
+                {/* Three-dots menu */}
+                {menuOpenForCategory === category && (
+                  <View style={styles.menuContainer}>
+                    {existing && (
+                      <TouchableOpacity
+                        style={styles.menuItem}
+                        onPress={() => {
+                          setEditingCategory({
+                            category,
+                            period: existing.period,
+                          });
+                          setMenuOpenForCategory(null);
+                        }}
+                      >
+                        <Text style={styles.menuItemText}>{t("edit")}</Text>
+                      </TouchableOpacity>
+                    )}
+                    {customCategories.includes(category) && (
+                      <TouchableOpacity
+                        style={[styles.menuItem, styles.menuItemDanger]}
+                        onPress={() => {
+                          setMenuOpenForCategory(null);
+                          handleDeleteCustomCategory(category);
+                        }}
+                      >
+                        <Text
+                          style={[
+                            styles.menuItemText,
+                            styles.menuItemTextDanger,
+                          ]}
+                        >
+                          {t("delete")}
+                        </Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                )}
+
+                {isEditing ? (
+                  <View>
+                    <View style={styles.inputGroup}>
+                      <Text style={styles.label}>{t("period")}</Text>
+                      <TouchableOpacity
+                        style={styles.dropdown}
+                        onPress={() => setShowCategoryPeriodDropdown(category)}
+                      >
+                        <Text style={styles.dropdownText}>
+                          {getPeriodLabel(currentPeriod)}
+                        </Text>
+                        <ChevronDown size={20} color="#666" />
+                      </TouchableOpacity>
+                    </View>
+                    <View style={styles.inputGroup}>
+                      <Text style={styles.label}>
+                        {t("expectedAmount")} ({t("currency")})
+                      </Text>
+                      <TextInput
+                        style={styles.input}
+                        value={currentAmount}
+                        onChangeText={(amount) => {
+                          // Update local state immediately for better UX
+                          const updated = expectedSpending.filter(
+                            (s) =>
+                              !(
+                                s.category === category &&
+                                s.period === currentPeriod
+                              )
+                          );
+                          if (
+                            amount &&
+                            parseFloat(amount) > 0 &&
+                            currentPeriod
+                          ) {
+                            updated.push({
+                              id: existing?.id || "",
+                              userId: currentUserId || "",
+                              category,
+                              period: currentPeriod,
+                              expectedAmount: parseFloat(amount),
+                              currency: "ETB",
+                              updatedAt: new Date().toISOString(),
+                            });
+                          }
+                          setExpectedSpending(updated);
+                        }}
+                        placeholder="0.00"
+                        keyboardType="decimal-pad"
+                      />
+                    </View>
+                    <View style={styles.categoryActionRow}>
+                      <TouchableOpacity
+                        style={styles.cancelButton}
+                        onPress={() => {
+                          setEditingCategory(null);
+                          // Just close, don't reload
+                        }}
+                      >
+                        <Text style={styles.cancelButtonText}>
+                          {t("cancel")}
+                        </Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={styles.saveCategoryButton}
+                        onPress={async () => {
+                          if (currentPeriod && currentAmount) {
+                            await handleSaveExpectedSpending(
+                              category,
+                              currentPeriod,
+                              currentAmount
+                            );
+                            setEditingCategory(null);
+                            // Don't reload, just update local state to show immediately
+                          }
+                        }}
+                      >
+                        <Text style={styles.saveCategoryButtonText}>
+                          {t("save")}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                ) : existing ? (
+                  // Show existing expected spending immediately
+                  <View style={styles.existingExpectedSpending}>
+                    <Text style={styles.existingPeriodLabel}>
+                      {getPeriodLabel(existing.period)}
+                    </Text>
+                    <Text style={styles.existingAmountLabel}>
+                      {existing.expectedAmount.toFixed(2)} ETB
+                    </Text>
+                  </View>
+                ) : (
                   <TouchableOpacity
-                    style={styles.menuButton}
+                    style={styles.addExpectedButton}
                     onPress={() => {
-                      setMenuOpenForCategory(
-                        menuOpenForCategory === category ? null : category
-                      );
+                      setEditingCategory({ category, period: "monthly" });
                     }}
                   >
-                    <MoreVertical size={20} color="#666" />
+                    <Plus size={18} color="#4CAF50" />
+                    <Text style={styles.addExpectedButtonText}>
+                      {t("addExpectedSpending")}
+                    </Text>
                   </TouchableOpacity>
                 )}
               </View>
+            );
+          })}
+        </View>
 
-              {/* Three-dots menu */}
-              {menuOpenForCategory === category && (
-                <View style={styles.menuContainer}>
-                  {existing && (
-                    <TouchableOpacity
-                      style={styles.menuItem}
-                      onPress={() => {
-                        setEditingCategory({
-                          category,
-                          period: existing.period,
-                        });
-                        setMenuOpenForCategory(null);
-                      }}
-                    >
-                      <Text style={styles.menuItemText}>{t("edit")}</Text>
-                    </TouchableOpacity>
-                  )}
-                  {customCategories.includes(category) && (
-                    <TouchableOpacity
-                      style={[styles.menuItem, styles.menuItemDanger]}
-                      onPress={() => {
-                        setMenuOpenForCategory(null);
-                        handleDeleteCustomCategory(category);
-                      }}
-                    >
-                      <Text
-                        style={[styles.menuItemText, styles.menuItemTextDanger]}
-                      >
-                        {t("delete")}
-                      </Text>
-                    </TouchableOpacity>
-                  )}
-                </View>
-              )}
-
-              {isEditing ? (
-                <View>
-                  <View style={styles.inputGroup}>
-                    <Text style={styles.label}>{t("period")}</Text>
-                    <View style={styles.periodSelector}>
-                      {PERIODS.map((period) => (
-                        <TouchableOpacity
-                          key={period}
-                          style={[
-                            styles.periodOption,
-                            currentPeriod === period &&
-                              styles.periodOptionSelected,
-                          ]}
-                          onPress={() => {
-                            setEditingCategory({ category, period });
-                          }}
-                        >
-                          <View style={styles.radioButton}>
-                            {currentPeriod === period && (
-                              <View style={styles.radioButtonInner} />
-                            )}
-                          </View>
-                          <Text
-                            style={[
-                              styles.periodOptionText,
-                              currentPeriod === period &&
-                                styles.periodOptionTextSelected,
-                            ]}
-                          >
-                            {getPeriodLabel(period)}
-                          </Text>
-                        </TouchableOpacity>
-                      ))}
-                    </View>
-                  </View>
-                  <View style={styles.inputGroup}>
-                    <Text style={styles.label}>
-                      {t("expectedAmount")} ({t("currency")})
-                    </Text>
-                    <TextInput
-                      style={styles.input}
-                      value={currentAmount}
-                      onChangeText={(amount) => {
-                        // Update local state immediately for better UX
-                        const updated = expectedSpending.filter(
-                          (s) =>
-                            !(
-                              s.category === category &&
-                              s.period === currentPeriod
-                            )
-                        );
-                        if (amount && parseFloat(amount) > 0 && currentPeriod) {
-                          updated.push({
-                            id: existing?.id || "",
-                            userId: currentUserId || "",
-                            category,
-                            period: currentPeriod,
-                            expectedAmount: parseFloat(amount),
-                            currency: "ETB",
-                            updatedAt: new Date().toISOString(),
-                          });
-                        }
-                        setExpectedSpending(updated);
-                      }}
-                      placeholder="0.00"
-                      keyboardType="decimal-pad"
-                    />
-                  </View>
-                  <View style={styles.categoryActionRow}>
-                    <TouchableOpacity
-                      style={styles.cancelButton}
-                      onPress={() => {
-                        setEditingCategory(null);
-                        loadBudgetSettings();
-                      }}
-                    >
-                      <Text style={styles.cancelButtonText}>{t("cancel")}</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={styles.saveCategoryButton}
-                      onPress={async () => {
-                        if (currentPeriod && currentAmount) {
-                          await handleSaveExpectedSpending(
-                            category,
-                            currentPeriod,
-                            currentAmount
-                          );
-                          setEditingCategory(null);
-                          await loadBudgetSettings();
-                        }
-                      }}
-                    >
-                      <Text style={styles.saveCategoryButtonText}>
-                        {t("save")}
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              ) : (
+        {/* Period Dropdown Modal */}
+        <Modal
+          visible={showPeriodDropdown}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setShowPeriodDropdown(false)}
+          statusBarTranslucent
+        >
+          <TouchableOpacity
+            style={styles.modalOverlayFull}
+            activeOpacity={1}
+            onPress={() => setShowPeriodDropdown(false)}
+          >
+            <TouchableOpacity
+              activeOpacity={1}
+              onPress={(e) => e.stopPropagation()}
+              style={styles.dropdownModalContent}
+            >
+              {PERIODS.map((period) => (
                 <TouchableOpacity
-                  style={styles.addExpectedButton}
+                  key={period}
+                  style={[
+                    styles.dropdownOption,
+                    selectedPeriod === period && styles.dropdownOptionSelected,
+                  ]}
                   onPress={() => {
-                    setEditingCategory({ category, period: "monthly" });
+                    setSelectedPeriod(period);
+                    setSelectedPeriodLimit("");
+                    setShowPeriodDropdown(false);
                   }}
                 >
-                  <Plus size={18} color="#4CAF50" />
-                  <Text style={styles.addExpectedButtonText}>
-                    {t("addExpectedSpending")}
+                  <Text
+                    style={[
+                      styles.dropdownOptionText,
+                      selectedPeriod === period &&
+                        styles.dropdownOptionTextSelected,
+                    ]}
+                  >
+                    {getPeriodLabel(period)}
                   </Text>
+                  {selectedPeriod === period && (
+                    <Text style={styles.dropdownCheckmark}>✓</Text>
+                  )}
                 </TouchableOpacity>
-              )}
-            </View>
-          );
-        })}
-      </View>
-
-      {/* Add Category Modal */}
-      <Modal
-        visible={showAddCategoryModal}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setShowAddCategoryModal(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>{t("addCategory")}</Text>
-              <TouchableOpacity
-                onPress={() => setShowAddCategoryModal(false)}
-                style={styles.closeButton}
-              >
-                <X size={24} color="#666" />
-              </TouchableOpacity>
-            </View>
-            <TextInput
-              style={styles.modalInput}
-              value={newCategoryName}
-              onChangeText={setNewCategoryName}
-              placeholder={t("categoryName")}
-              autoCapitalize="words"
-            />
-            <TouchableOpacity
-              style={styles.modalSaveButton}
-              onPress={handleAddCustomCategory}
-            >
-              <Text style={styles.modalSaveButtonText}>{t("add")}</Text>
+              ))}
             </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
-    </ScrollView>
+          </TouchableOpacity>
+        </Modal>
+
+        {/* Category Period Dropdown Modal */}
+        <Modal
+          visible={showCategoryPeriodDropdown !== null}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setShowCategoryPeriodDropdown(null)}
+          statusBarTranslucent
+        >
+          <TouchableOpacity
+            style={styles.modalOverlayFull}
+            activeOpacity={1}
+            onPress={() => setShowCategoryPeriodDropdown(null)}
+          >
+            <TouchableOpacity
+              activeOpacity={1}
+              onPress={(e) => e.stopPropagation()}
+              style={styles.dropdownModalContent}
+            >
+              {PERIODS.map((period) => {
+                const category = showCategoryPeriodDropdown;
+                if (!category) return null;
+                const categoryExpected =
+                  getExpectedSpendingForCategory(category);
+                const currentPeriod =
+                  editingCategory?.category === category
+                    ? editingCategory.period
+                    : categoryExpected?.period || "monthly";
+                return (
+                  <TouchableOpacity
+                    key={period}
+                    style={[
+                      styles.dropdownOption,
+                      currentPeriod === period && styles.dropdownOptionSelected,
+                    ]}
+                    onPress={() => {
+                      if (editingCategory) {
+                        setEditingCategory({ category, period });
+                      }
+                      setShowCategoryPeriodDropdown(null);
+                    }}
+                  >
+                    <Text
+                      style={[
+                        styles.dropdownOptionText,
+                        currentPeriod === period &&
+                          styles.dropdownOptionTextSelected,
+                      ]}
+                    >
+                      {getPeriodLabel(period)}
+                    </Text>
+                    {currentPeriod === period && (
+                      <Text style={styles.dropdownCheckmark}>✓</Text>
+                    )}
+                  </TouchableOpacity>
+                );
+              })}
+            </TouchableOpacity>
+          </TouchableOpacity>
+        </Modal>
+
+        {/* Add Category Modal */}
+        <Modal
+          visible={showAddCategoryModal}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setShowAddCategoryModal(false)}
+          statusBarTranslucent
+        >
+          <TouchableOpacity
+            style={styles.modalOverlayFull}
+            activeOpacity={1}
+            onPress={() => setShowAddCategoryModal(false)}
+          >
+            <TouchableOpacity
+              activeOpacity={1}
+              onPress={(e) => e.stopPropagation()}
+              style={styles.modalContent}
+            >
+              <View style={styles.modalHeader}>
+                <Text style={styles.modalTitle}>{t("addCategory")}</Text>
+                <TouchableOpacity
+                  onPress={() => setShowAddCategoryModal(false)}
+                  style={styles.closeButton}
+                >
+                  <X size={24} color="#666" />
+                </TouchableOpacity>
+              </View>
+              <TextInput
+                style={styles.modalInput}
+                value={newCategoryName}
+                onChangeText={setNewCategoryName}
+                placeholder={t("categoryName")}
+                autoCapitalize="words"
+              />
+              <TouchableOpacity
+                style={styles.modalSaveButton}
+                onPress={handleAddCustomCategory}
+              >
+                <Text style={styles.modalSaveButtonText}>{t("add")}</Text>
+              </TouchableOpacity>
+            </TouchableOpacity>
+          </TouchableOpacity>
+        </Modal>
+      </ScrollView>
+    </View>
   );
 }
 
@@ -690,6 +858,9 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: "#f5f5f5",
   },
+  scrollContent: {
+    flex: 1,
+  },
   centerContainer: {
     flex: 1,
     justifyContent: "center",
@@ -697,8 +868,11 @@ const styles = StyleSheet.create({
     backgroundColor: "#f5f5f5",
   },
   header: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
     padding: 20,
-    paddingTop: 20,
+    paddingTop: 60,
     backgroundColor: "#fff",
     borderBottomWidth: 1,
     borderBottomColor: "#e0e0e0",
@@ -1003,6 +1177,81 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(0, 0, 0, 0.5)",
     justifyContent: "center",
     alignItems: "center",
+  },
+  modalOverlayFull: {
+    flex: 1,
+    backgroundColor: "rgba(0, 0, 0, 0.5)",
+    justifyContent: "center",
+    alignItems: "center",
+    paddingTop: 0,
+    marginTop: 0,
+  },
+  dropdown: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    backgroundColor: "#f5f5f5",
+    borderRadius: 8,
+    padding: 15,
+    borderWidth: 1,
+    borderColor: "#e0e0e0",
+  },
+  dropdownText: {
+    fontSize: 16,
+    color: "#333",
+  },
+  dropdownPlaceholder: {
+    color: "#999",
+  },
+  dropdownModalContent: {
+    backgroundColor: "#fff",
+    borderRadius: 12,
+    padding: 8,
+    width: "80%",
+    maxWidth: 300,
+  },
+  dropdownOption: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    padding: 16,
+    borderRadius: 8,
+  },
+  dropdownOptionSelected: {
+    backgroundColor: "#f0fdf4",
+  },
+  dropdownOptionText: {
+    fontSize: 16,
+    color: "#333",
+  },
+  dropdownOptionTextSelected: {
+    color: "#4CAF50",
+    fontWeight: "600",
+  },
+  dropdownCheckmark: {
+    fontSize: 18,
+    color: "#4CAF50",
+    fontWeight: "bold",
+  },
+  existingExpectedSpending: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    padding: 12,
+    backgroundColor: "#f0fdf4",
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: "#bbf7d0",
+  },
+  existingPeriodLabel: {
+    fontSize: 14,
+    color: "#4CAF50",
+    fontWeight: "600",
+  },
+  existingAmountLabel: {
+    fontSize: 16,
+    color: "#333",
+    fontWeight: "bold",
   },
   modalContent: {
     backgroundColor: "#fff",

@@ -14,7 +14,6 @@ import WelcomeScreen from "../screens/WelcomeScreen";
 import HomeScreen from "../screens/HomeScreen";
 import AddExpenseScreen from "../screens/AddExpenseScreen";
 import GroupDetailScreen from "../screens/GroupDetailScreen";
-import CreateGroupScreen from "../screens/CreateGroupScreen";
 import EditGroupScreen from "../screens/EditGroupScreen";
 import AddFriendScreen from "../screens/AddFriendScreen";
 import ProfileScreen from "../screens/ProfileScreen";
@@ -163,7 +162,6 @@ export default function AppNavigator() {
           />
           <Stack.Screen name="GroupDetail" component={GroupDetailScreen} />
           <Stack.Screen name="AddExpense" component={AddExpenseScreen} />
-          <Stack.Screen name="CreateGroup" component={CreateGroupScreen} />
           <Stack.Screen name="EditGroup" component={EditGroupScreen} />
           <Stack.Screen
             name="AddFriend"

@@ -332,10 +332,9 @@ export const expenseService = {
 
 syncService.registerHandlers({
   async createExpense(payload) {
-    const expense = await createExpenseRemote(payload);
+    await createExpenseRemote(payload);
     await removePendingExpenseFromCache(payload.groupId, payload.tempId);
     await expenseService.invalidateCache();
-    return expense;
   },
   async confirmPayment(payload) {
     const result = await confirmPaymentRemote(payload);

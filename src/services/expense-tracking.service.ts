@@ -1,5 +1,5 @@
 import { supabase } from "../config/supabase";
-import { Expense, SpendingPeriod, SpendingStats } from "../types";
+import { Expense, ExpenseSplit, SpendingPeriod, SpendingStats } from "../types";
 import { getDateRangeForPeriod } from "../utils/date-utils";
 import { isExemptFromDailyLimit } from "../utils/category-exemptions";
 import { expenseService } from "./expense.service";
@@ -38,7 +38,7 @@ export const expenseTrackingService = {
     const userExpenses = allExpenses.filter((expense) => {
       const isPayer = expense.payerId === userId;
       const isParticipant = expense.split.some(
-        (split) => split.userId === userId
+        (split: ExpenseSplit) => split.userId === userId
       );
       return isPayer || isParticipant;
     });
@@ -58,8 +58,8 @@ export const expenseTrackingService = {
   /**
    * Calculate total spending for a user in a period
    * Counts expenses where user is payer OR participant
-   * Only counts expenses whose category matches the period
-   * (e.g., monthly expenses only count toward monthly limit)
+   * All expenses within the date range are counted, regardless of category period.
+   * Category period is only used for budget limit comparison, not for filtering expenses.
    */
   async calculateSpending(
     userId: string,
@@ -68,32 +68,12 @@ export const expenseTrackingService = {
     const expenses = await this.getUserExpenses(userId, period);
     let total = 0;
 
-    // Get expected spending to determine category periods
-    const { budgetService } = await import("./budget.service");
-    const expectedSpending =
-      await budgetService.getUserExpectedCategorySpending(userId);
-
     expenses.forEach((expense) => {
-      // If expense has a category, check if it matches the period
-      if (expense.category) {
-        const categoryExpected = expectedSpending.find(
-          (e) => e.category === expense.category
-        );
-        // If category has a defined period, only count if it matches
-        if (categoryExpected && categoryExpected.period !== period) {
-          return; // Skip - category belongs to different period
-        }
-        // If no expected spending defined for category, use old logic for daily
-        if (!categoryExpected && period === "daily") {
-          // For daily period without category period info, exclude exempt categories
-          if (isExemptFromDailyLimit(expense.category)) {
-            return; // Skip this expense for daily calculation
-          }
-        }
-      } else {
-        // No category - use old logic for daily
-        if (period === "daily") {
-          // Uncategorized expenses count toward daily
+      // For daily period, exclude exempt categories (e.g., rent, school fees)
+      // These should only count toward their specific period budgets
+      if (period === "daily" && expense.category) {
+        if (isExemptFromDailyLimit(expense.category)) {
+          return; // Skip exempt categories for daily calculation
         }
       }
 

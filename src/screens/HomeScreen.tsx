@@ -37,6 +37,7 @@ import {
   Trash2,
   Check,
   UserPlus,
+  User as UserIcon,
 } from "lucide-react-native";
 
 type NavigationProp = StackNavigationProp<any>;
@@ -46,6 +47,7 @@ interface GroupWithStats extends Group {
   expenseCount: number;
   lastActivity?: string;
   memberNames: string[];
+  totalSpent?: number; // For "You" group
 }
 
 type SortOption = "name" | "recent" | "balance";
@@ -55,6 +57,7 @@ export default function HomeScreen() {
   const navigation = useNavigation<NavigationProp>();
   const [groups, setGroups] = useState<GroupWithStats[]>([]);
   const [filteredGroups, setFilteredGroups] = useState<GroupWithStats[]>([]);
+  const [youGroup, setYouGroup] = useState<GroupWithStats | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -101,8 +104,32 @@ export default function HomeScreen() {
       }
 
       const userGroups = await groupService.getUserGroups();
+
+      // Separate "You" group from other groups
+      const youGroupData = userGroups.find((g) => g.name === "You");
+      const sharedGroups = userGroups.filter((g) => g.name !== "You");
+
+      // Process "You" group separately
+      if (youGroupData && user) {
+        const expenses = await expenseService.getGroupExpenses(youGroupData.id);
+        const totalSpent = expenses.reduce((sum, exp) => sum + exp.amount, 0);
+        const lastExpense = expenses[0];
+
+        setYouGroup({
+          ...youGroupData,
+          totalBalance: 0, // Not applicable for personal expenses
+          expenseCount: expenses.length,
+          lastActivity: lastExpense?.timestamp,
+          memberNames: [],
+          totalSpent, // Add total spent for personal expenses
+        });
+      } else {
+        setYouGroup(null);
+      }
+
+      // Process shared groups
       const groupsWithStats = await Promise.all(
-        userGroups.map(async (group) => {
+        sharedGroups.map(async (group) => {
           const expenses = await expenseService.getGroupExpenses(group.id);
 
           let totalBalance = 0;
@@ -142,7 +169,7 @@ export default function HomeScreen() {
 
       setGroups(groupsWithStats);
 
-      // Calculate total stats
+      // Calculate total stats (excluding "You" group)
       if (user) {
         let totalOwed = 0;
         let totalOwing = 0;
@@ -289,6 +316,59 @@ export default function HomeScreen() {
     }
   };
 
+  const renderPersonalExpensesCard = () => {
+    if (!youGroup) return null;
+
+    const totalSpent = youGroup.totalSpent || 0;
+
+    return (
+      <View style={styles.personalExpensesSection}>
+        <Text style={styles.sectionHeaderText}>{t("personalExpenses")}</Text>
+        <TouchableOpacity
+          style={styles.personalExpensesCard}
+          onPress={() =>
+            navigation.navigate("GroupDetail", { groupId: youGroup.id })
+          }
+          activeOpacity={0.7}
+        >
+          <View style={styles.personalCardContent}>
+            <View style={styles.personalCardLeft}>
+              <View style={styles.personalIconContainer}>
+                <UserIcon size={24} color="#4CAF50" />
+              </View>
+              <View style={styles.personalCardInfo}>
+                <Text style={styles.personalCardTitle}>
+                  {t("youGroupName")}
+                </Text>
+                <Text style={styles.personalCardSubtitle}>
+                  {youGroup.expenseCount === 0
+                    ? t("noPersonalExpenses")
+                    : `${youGroup.expenseCount} ${t("expenses").toLowerCase()}`}
+                </Text>
+              </View>
+            </View>
+            {youGroup.expenseCount > 0 && (
+              <View style={styles.personalCardRight}>
+                <Text style={styles.personalTotalSpent}>
+                  {totalSpent.toFixed(2)} ETB
+                </Text>
+                <Text style={styles.personalTotalLabel}>{t("totalSpent")}</Text>
+              </View>
+            )}
+          </View>
+          {youGroup.lastActivity && (
+            <View style={styles.personalLastActivity}>
+              <Clock size={12} color="#999" />
+              <Text style={styles.personalLastActivityText}>
+                {formatDate(youGroup.lastActivity)}
+              </Text>
+            </View>
+          )}
+        </TouchableOpacity>
+      </View>
+    );
+  };
+
   const renderGroupItem = ({ item }: { item: GroupWithStats }) => {
     const balanceText =
       item.totalBalance > 0
@@ -423,14 +503,8 @@ export default function HomeScreen() {
           </View>
           <View style={styles.headerActions}>
             <TouchableOpacity
-              style={styles.friendButton}
-              onPress={() => navigation.navigate("AddFriend")}
-            >
-              <UserPlus size={24} color="#4CAF50" />
-            </TouchableOpacity>
-            <TouchableOpacity
               style={styles.addButton}
-              onPress={() => navigation.navigate("CreateGroup")}
+              onPress={() => navigation.navigate("AddFriend")}
             >
               <Plus size={28} color="#fff" />
             </TouchableOpacity>
@@ -455,7 +529,7 @@ export default function HomeScreen() {
         </View>
       </View>
 
-      {/* Statistics Summary */}
+      {/* Statistics Summary - Only for shared groups */}
       {groups.length > 0 && (
         <View style={styles.statsContainer}>
           <View style={styles.statCard}>
@@ -481,26 +555,36 @@ export default function HomeScreen() {
         </View>
       )}
 
+      {/* Personal Expenses Section */}
+      {renderPersonalExpensesCard()}
+
+      {/* Shared Groups Section */}
+      {filteredGroups.length > 0 && (
+        <View style={styles.sharedGroupsSection}>
+          <Text style={styles.sectionHeaderText}>{t("sharedGroups")}</Text>
+        </View>
+      )}
+
       {/* Groups List */}
-      {filteredGroups.length === 0 ? (
+      {filteredGroups.length === 0 && !youGroup ? (
         <View style={styles.emptyContainer}>
           <BarChart3 size={64} color="#ccc" />
           <Text style={styles.emptyText}>
-            {searchQuery ? t("noGroupsFound") : t("noGroups")}
+            {searchQuery ? t("noGroupsFound") : t("startByAddingGroup")}
           </Text>
           <Text style={styles.emptySubtext}>
-            {searchQuery ? t("tryDifferentSearch") : t("createFirstGroup")}
+            {searchQuery ? t("tryDifferentSearch") : t("addGroupDescription")}
           </Text>
           {!searchQuery && (
             <TouchableOpacity
               style={styles.emptyButton}
-              onPress={() => navigation.navigate("CreateGroup")}
+              onPress={() => navigation.navigate("AddFriend")}
             >
-              <Text style={styles.emptyButtonText}>{t("createGroup")}</Text>
+              <Text style={styles.emptyButtonText}>{t("startNow")}</Text>
             </TouchableOpacity>
           )}
         </View>
-      ) : (
+      ) : filteredGroups.length > 0 ? (
         <FlatList
           data={filteredGroups}
           renderItem={renderGroupItem}
@@ -511,7 +595,7 @@ export default function HomeScreen() {
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
         />
-      )}
+      ) : null}
 
       {/* Sort Menu Modal */}
       <Modal
@@ -519,13 +603,18 @@ export default function HomeScreen() {
         transparent
         animationType="fade"
         onRequestClose={() => setShowSortMenu(false)}
+        statusBarTranslucent
       >
         <TouchableOpacity
           style={styles.modalOverlay}
           activeOpacity={1}
           onPress={() => setShowSortMenu(false)}
         >
-          <View style={styles.sortMenu}>
+          <TouchableOpacity
+            activeOpacity={1}
+            onPress={(e) => e.stopPropagation()}
+            style={styles.sortMenu}
+          >
             <Text style={styles.sortMenuTitle}>{t("sortBy")}</Text>
             <TouchableOpacity
               style={[
@@ -578,7 +667,7 @@ export default function HomeScreen() {
               </Text>
               {sortOption === "balance" && <Check size={18} color="#4CAF50" />}
             </TouchableOpacity>
-          </View>
+          </TouchableOpacity>
         </TouchableOpacity>
       </Modal>
 
@@ -988,5 +1077,86 @@ const styles = StyleSheet.create({
   },
   actionMenuTextDanger: {
     color: "#f44336",
+  },
+  personalExpensesSection: {
+    padding: 15,
+    paddingTop: 0,
+  },
+  sectionHeaderText: {
+    fontSize: 16,
+    fontWeight: "600",
+    color: "#666",
+    marginBottom: 12,
+    marginLeft: 4,
+  },
+  personalExpensesCard: {
+    backgroundColor: "#fff",
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: "#e0e0e0",
+  },
+  personalCardContent: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  personalCardLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    flex: 1,
+  },
+  personalIconContainer: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: "#f0fdf4",
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 12,
+  },
+  personalCardInfo: {
+    flex: 1,
+  },
+  personalCardTitle: {
+    fontSize: 18,
+    fontWeight: "bold",
+    color: "#333",
+    marginBottom: 4,
+  },
+  personalCardSubtitle: {
+    fontSize: 14,
+    color: "#666",
+  },
+  personalCardRight: {
+    alignItems: "flex-end",
+  },
+  personalTotalSpent: {
+    fontSize: 20,
+    fontWeight: "bold",
+    color: "#4CAF50",
+    marginBottom: 2,
+  },
+  personalTotalLabel: {
+    fontSize: 12,
+    color: "#999",
+  },
+  personalLastActivity: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: "#f0f0f0",
+  },
+  personalLastActivityText: {
+    fontSize: 12,
+    color: "#999",
+  },
+  sharedGroupsSection: {
+    padding: 15,
+    paddingTop: 20,
+    paddingBottom: 0,
   },
 });

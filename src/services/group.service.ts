@@ -148,4 +148,41 @@ export const groupService = {
   async invalidateCache() {
     await AsyncStorage.removeItem(GROUPS_CACHE_KEY);
   },
+
+  async getYouGroup(userId: string): Promise<Group | null> {
+    const { data, error } = await supabase
+      .from("groups")
+      .select("*")
+      .eq("name", "You")
+      .contains("members", [userId])
+      .single();
+
+    if (error) {
+      if (error.code === "PGRST116") {
+        // No rows returned
+        return null;
+      }
+      throw error;
+    }
+    return data ? mapGroupFromDb(data) : null;
+  },
+
+  async getOrCreateYouGroup(userId: string): Promise<Group> {
+    // First, try to find existing "You" group
+    const existingGroup = await this.getYouGroup(userId);
+    if (existingGroup) {
+      return existingGroup;
+    }
+
+    // If not found, create it
+    const { data, error } = await supabase
+      .from("groups")
+      .insert([{ name: "You", members: [userId] }])
+      .select()
+      .single();
+
+    if (error) throw error;
+    await this.invalidateCache();
+    return mapGroupFromDb(data);
+  },
 };

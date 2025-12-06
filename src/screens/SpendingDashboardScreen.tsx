@@ -52,6 +52,9 @@ export default function SpendingDashboardScreen() {
     alreadyBorrowed?: number;
     expectedSpending?: number;
   } | null>(null);
+  const [isBorrowing, setIsBorrowing] = useState(false);
+  const [checkingBorrowAvailability, setCheckingBorrowAvailability] =
+    useState<SpendingPeriod | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -162,6 +165,7 @@ export default function SpendingDashboardScreen() {
   const checkBorrowingAvailability = async (period: SpendingPeriod) => {
     if (!currentUserId) return;
 
+    setCheckingBorrowAvailability(period);
     try {
       // Get remaining budget info
       const remainingInfo = await borrowingService.getNextPeriodRemainingBudget(
@@ -191,6 +195,8 @@ export default function SpendingDashboardScreen() {
         canBorrow: false,
         reason: "Error checking borrowing availability",
       });
+    } finally {
+      setCheckingBorrowAvailability(null);
     }
   };
 
@@ -206,18 +212,21 @@ export default function SpendingDashboardScreen() {
       return;
     }
 
-    // Re-check availability before borrowing
-    const checkResult = await borrowingService.canBorrow(
-      currentUserId,
-      amount,
-      borrowingPeriod
-    );
-    if (!checkResult.allowed || !checkResult.canBorrow) {
-      Alert.alert(t("error"), checkResult.reason || t("borrowingFailed"));
-      return;
-    }
+    setIsBorrowing(true);
 
     try {
+      // Re-check availability before borrowing
+      const checkResult = await borrowingService.canBorrow(
+        currentUserId,
+        amount,
+        borrowingPeriod
+      );
+      if (!checkResult.allowed || !checkResult.canBorrow) {
+        Alert.alert(t("error"), checkResult.reason || t("borrowingFailed"));
+        setIsBorrowing(false);
+        return;
+      }
+
       await borrowingService.borrowFromNextPeriod(
         currentUserId,
         amount,
@@ -230,6 +239,8 @@ export default function SpendingDashboardScreen() {
       await loadDashboardData();
     } catch (error: any) {
       Alert.alert(t("error"), error.message || t("borrowingFailed"));
+    } finally {
+      setIsBorrowing(false);
     }
   };
 
@@ -242,12 +253,8 @@ export default function SpendingDashboardScreen() {
   }
 
   return (
-    <ScrollView
-      style={styles.container}
-      refreshControl={
-        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
-      }
-    >
+    <View style={styles.container}>
+      {/* Header - Sticky */}
       <View style={styles.header}>
         <View>
           <Text style={styles.title}>{t("spendingDashboard")}</Text>
@@ -261,112 +268,110 @@ export default function SpendingDashboardScreen() {
         </TouchableOpacity>
       </View>
 
-      <View style={styles.section}>
-        <View style={styles.sectionHeader}>
-          <TrendingUp size={20} color="#4CAF50" />
-          <Text style={styles.sectionTitle}>{t("spendingOverview")}</Text>
-        </View>
+      <ScrollView
+        style={styles.scrollContent}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+        }
+      >
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <TrendingUp size={20} color="#4CAF50" />
+            <Text style={styles.sectionTitle}>{t("spendingOverview")}</Text>
+          </View>
 
-        {periodStats.map((stat) => (
-          <View key={stat.period}>
+          {periodStats.map((stat) => (
             <SpendingLimitCard
+              key={stat.period}
               period={stat.period}
               spent={stat.spent}
               limit={stat.limit}
               currency="ETB"
+              onBorrowPress={
+                stat.isExceeded && stat.limit
+                  ? async () => {
+                      setBorrowingPeriod(stat.period);
+                      setBorrowAmount("");
+                      await checkBorrowingAvailability(stat.period);
+                      setShowBorrowModal(true);
+                    }
+                  : undefined
+              }
+              canBorrow={borrowingInfo?.canBorrow !== false}
+              isLoading={checkingBorrowAvailability === stat.period}
             />
-            {stat.isExceeded && stat.limit && (
-              <TouchableOpacity
-                style={[
-                  styles.borrowButton,
-                  borrowingInfo?.canBorrow === false &&
-                    styles.borrowButtonDisabled,
-                ]}
-                onPress={async () => {
-                  setBorrowingPeriod(stat.period);
-                  setBorrowAmount("");
-                  await checkBorrowingAvailability(stat.period);
-                  setShowBorrowModal(true);
-                }}
-                disabled={borrowingInfo?.canBorrow === false}
-              >
-                <Text style={styles.borrowButtonText}>
-                  {t("borrowFromNext")} {getPeriodLabel(stat.period)}
-                </Text>
-              </TouchableOpacity>
-            )}
+          ))}
+        </View>
+
+        {categoryBudgets.length > 0 && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>{t("expectedVsActual")}</Text>
+            {categoryBudgets.map((expected) => {
+              const key = `${expected.category}-${expected.period}`;
+              const spent = categorySpending[key] || 0;
+              const expectedAmount = expected.expectedAmount;
+              const percentage =
+                expectedAmount > 0 ? (spent / expectedAmount) * 100 : 0;
+              const status =
+                percentage > 100
+                  ? t("overspent")
+                  : percentage >= 80
+                  ? t("onTrack")
+                  : t("underBudget");
+
+              return (
+                <View key={key} style={styles.categoryCard}>
+                  <View style={styles.categoryCardHeader}>
+                    <Text style={styles.categoryCardTitle}>
+                      {expected.category.charAt(0).toUpperCase() +
+                        expected.category.slice(1).replace(/_/g, " ")}
+                    </Text>
+                    <Text style={styles.categoryCardPeriod}>
+                      {getPeriodLabel(expected.period)}
+                    </Text>
+                  </View>
+                  <SpendingLimitCard
+                    period={expected.period}
+                    spent={spent}
+                    limit={expectedAmount}
+                    currency="ETB"
+                    category={expected.category}
+                    isExpected={true}
+                  />
+                  <View style={styles.statusRow}>
+                    <Text style={styles.statusLabel}>{t("status")}:</Text>
+                    <Text
+                      style={[
+                        styles.statusValue,
+                        percentage > 100 && styles.statusValueOverspent,
+                        percentage >= 80 &&
+                          percentage <= 100 &&
+                          styles.statusValueOnTrack,
+                        percentage < 80 && styles.statusValueUnder,
+                      ]}
+                    >
+                      {status}
+                    </Text>
+                  </View>
+                </View>
+              );
+            })}
           </View>
-        ))}
-      </View>
+        )}
 
-      {categoryBudgets.length > 0 && (
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>{t("expectedVsActual")}</Text>
-          {categoryBudgets.map((expected) => {
-            const key = `${expected.category}-${expected.period}`;
-            const spent = categorySpending[key] || 0;
-            const expectedAmount = expected.expectedAmount;
-            const percentage =
-              expectedAmount > 0 ? (spent / expectedAmount) * 100 : 0;
-            const status =
-              percentage > 100
-                ? t("overspent")
-                : percentage >= 80
-                ? t("onTrack")
-                : t("underBudget");
-
-            return (
-              <View key={key} style={styles.categoryCard}>
-                <View style={styles.categoryCardHeader}>
-                  <Text style={styles.categoryCardTitle}>
-                    {expected.category.charAt(0).toUpperCase() +
-                      expected.category.slice(1).replace(/_/g, " ")}
-                  </Text>
-                  <Text style={styles.categoryCardPeriod}>
-                    {getPeriodLabel(expected.period)}
-                  </Text>
-                </View>
-                <SpendingLimitCard
-                  period={expected.period}
-                  spent={spent}
-                  limit={expectedAmount}
-                  currency="ETB"
-                  category={expected.category}
-                  isExpected={true}
-                />
-                <View style={styles.statusRow}>
-                  <Text style={styles.statusLabel}>{t("status")}:</Text>
-                  <Text
-                    style={[
-                      styles.statusValue,
-                      percentage > 100 && styles.statusValueOverspent,
-                      percentage >= 80 &&
-                        percentage <= 100 &&
-                        styles.statusValueOnTrack,
-                      percentage < 80 && styles.statusValueUnder,
-                    ]}
-                  >
-                    {status}
-                  </Text>
-                </View>
-              </View>
-            );
-          })}
-        </View>
-      )}
-
-      {periodStats.length === 0 && categoryBudgets.length === 0 && (
-        <View style={styles.emptyContainer}>
-          <Text style={styles.emptyText}>{t("noBudgetsSet")}</Text>
-          <Text style={styles.emptySubtext}>{t("setBudgetToTrack")}</Text>
-          <TouchableOpacity
-            style={styles.setBudgetButton}
-            onPress={navigateToSettings}
-          >
-            <Text style={styles.setBudgetButtonText}>{t("setBudget")}</Text>
-          </TouchableOpacity>
-        </View>
-      )}
+        {periodStats.length === 0 && categoryBudgets.length === 0 && (
+          <View style={styles.emptyContainer}>
+            <Text style={styles.emptyText}>{t("noBudgetsSet")}</Text>
+            <Text style={styles.emptySubtext}>{t("setBudgetToTrack")}</Text>
+            <TouchableOpacity
+              style={styles.setBudgetButton}
+              onPress={navigateToSettings}
+            >
+              <Text style={styles.setBudgetButtonText}>{t("setBudget")}</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+      </ScrollView>
 
       {/* Borrow Modal */}
       <Modal
@@ -374,9 +379,18 @@ export default function SpendingDashboardScreen() {
         transparent
         animationType="fade"
         onRequestClose={() => setShowBorrowModal(false)}
+        statusBarTranslucent
       >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
+        <TouchableOpacity
+          style={styles.modalOverlay}
+          activeOpacity={1}
+          onPress={() => setShowBorrowModal(false)}
+        >
+          <TouchableOpacity
+            activeOpacity={1}
+            onPress={(e) => e.stopPropagation()}
+            style={styles.modalContent}
+          >
             <Text style={styles.modalTitle}>{t("borrowFromNextPeriod")}</Text>
             <Text style={styles.modalSubtitle}>
               {borrowingPeriod &&
@@ -451,8 +465,8 @@ export default function SpendingDashboardScreen() {
                 value={borrowAmount}
                 onChangeText={async (text) => {
                   setBorrowAmount(text);
-                  // Re-check availability when amount changes
-                  if (borrowingPeriod) {
+                  // Re-check availability when amount changes (only if not already checking)
+                  if (borrowingPeriod && !checkingBorrowAvailability) {
                     await checkBorrowingAvailability(borrowingPeriod);
                   }
                 }}
@@ -479,23 +493,30 @@ export default function SpendingDashboardScreen() {
               <TouchableOpacity
                 style={[
                   styles.modalConfirmButton,
-                  (!borrowingInfo?.canBorrow || !borrowAmount) &&
+                  (!borrowingInfo?.canBorrow || !borrowAmount || isBorrowing) &&
                     styles.modalConfirmButtonDisabled,
                 ]}
                 onPress={handleBorrow}
                 disabled={
                   !borrowingInfo?.canBorrow ||
                   !borrowAmount ||
-                  (borrowingInfo?.nextPeriodRemaining || 0) <= 0
+                  (borrowingInfo?.nextPeriodRemaining || 0) <= 0 ||
+                  isBorrowing
                 }
               >
-                <Text style={styles.modalConfirmButtonText}>{t("borrow")}</Text>
+                {isBorrowing ? (
+                  <ActivityIndicator color="#fff" />
+                ) : (
+                  <Text style={styles.modalConfirmButtonText}>
+                    {t("borrow")}
+                  </Text>
+                )}
               </TouchableOpacity>
             </View>
-          </View>
-        </View>
+          </TouchableOpacity>
+        </TouchableOpacity>
       </Modal>
-    </ScrollView>
+    </View>
   );
 }
 
@@ -503,6 +524,9 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: "#f5f5f5",
+  },
+  scrollContent: {
+    flex: 1,
   },
   centerContainer: {
     flex: 1,
@@ -585,22 +609,6 @@ const styles = StyleSheet.create({
     color: "#fff",
     fontSize: 16,
     fontWeight: "bold",
-  },
-  borrowButton: {
-    backgroundColor: "#FF9800",
-    borderRadius: 8,
-    padding: 12,
-    alignItems: "center",
-    marginTop: 8,
-  },
-  borrowButtonDisabled: {
-    backgroundColor: "#ccc",
-    opacity: 0.6,
-  },
-  borrowButtonText: {
-    color: "#fff",
-    fontSize: 14,
-    fontWeight: "600",
   },
   modalOverlay: {
     flex: 1,
